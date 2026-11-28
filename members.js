@@ -610,6 +610,8 @@
     });}).catch(function(){if(window.LunchMascot)window.LunchMascot.hide();startupError='會員登入載入失敗，請聯絡站長檢查登入設定與授權網域。';settle();updateNav();A.route();});
   }
   function updateNav() {
+    // 2026-11-28 使用者：登入畫面不該出現「店家」——沒登入時標記在 <html>，由 mobile-nav.css 藏起上方與手機底部的「店家」
+    document.documentElement.classList.toggle('lunch-signed-in',!!verified);
     var nav=document.querySelector('header .nav');if(!nav)return;
     var el=nav.querySelector('[data-members-nav]');if(!el){el=document.createElement('span');el.setAttribute('data-members-nav','');el.className='member-nav';nav.appendChild(el);}
     el.innerHTML=!verified && !settled ? '' : verified ?'<a class="btn sm" href="#/members/orders">我的訂單</a><a class="member-nav-profile" href="#/members" aria-label="我的會員資料">'+avatar(verified)+'<span>'+esc(verified.name)+'</span></a><button type="button" class="member-nav-logout" data-member-nav-logout>登出</button>' : '<a class="btn sm primary" href="#/members/login">會員登入</a>';

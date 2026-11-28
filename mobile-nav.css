@@ -143,3 +143,14 @@
 @media(max-width:768px){
   .mobile-nav-ready header.top>.top-in{padding-top:calc(8px + env(safe-area-inset-top, 0px))}
 }
+
+/* 2026-11-28 使用者：登入畫面不該出現「店家」。沒登入（<html> 沒有 lunch-signed-in）時藏起上方選單與手機底部的「店家」，手機底部改兩欄 */
+html:not(.lunch-signed-in) header .nav a[href="#/shops"],
+html:not(.lunch-signed-in) .mobile-bottom-nav a[href="#/shops"] {
+  display: none !important;
+}
+@media (max-width: 768px) {
+  html:not(.lunch-signed-in) .mobile-bottom-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

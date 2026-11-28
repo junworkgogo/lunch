@@ -161,7 +161,8 @@
       '<button type="button" class="pay-x" data-pay-close aria-label="關閉">×</button>'+
       '<div class="pay-to">'+(avatarHtml||'')+'<div><p class="pay-kicker">付款給</p><h2 id="payDlgT">'+esc(o.ownerName||'負責人')+'</h2></div></div>'+
       (o.title?'<p class="pay-group">'+esc(o.title)+'</p>':'')+
-      '<div class="pay-amt"><div><span>'+(o.closed?'待付金額':'預估待付金額')+'</span><b>'+money(o.pending)+'</b></div><button type="button" class="pay-copy" data-copy="'+o.pending+'" data-copy-what="金額">複製金額</button></div>'+
+      // 2026-11-28 使用者：金額不需要複製鈕（拿掉，只留數字）
+      '<div class="pay-amt"><div><span>'+(o.closed?'待付金額':'預估待付金額')+'</span><b>'+money(o.pending)+'</b></div></div>'+
       '<p class="pay-state" data-pay-state>應付 '+money(o.due)+' · 已收 '+money(o.received)+'</p>'+
       (o.closed?'':'<p class="pay-note">團購還沒截止；截止後如果加了運費或折扣，金額可能會變。</p>')+
       '<div data-pay-body class="pay-loading" role="status">正在讀取收款資料…</div>'+
