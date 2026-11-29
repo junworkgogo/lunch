@@ -23,7 +23,7 @@
     var account=textOk(m.account,40)?m.account.trim():'';
     if(m.type==='bank'&&!bankAccountOk(account))account='';
     if(m.type==='other'&&!name)return null;
-    var qr=isQr(m.qr)?m.qr:'';
+    var qr=m.type!=='linepay'&&isQr(m.qr)?m.qr:''; // LINE Pay 不放 QR（個人收款碼會過期），舊的 LINE Pay 圖不再顯示
     if(!account&&!qr)return null;
     var order=Number(m.order);
     return {id:id,type:m.type,name:name,account:account,qr:qr,order:Number.isFinite(order)?order:0};
@@ -40,7 +40,7 @@
       var bank=typeof v.bank==='string'?v.bank.trim().slice(0,40):'';
       var account=typeof v.account==='string'&&/^[0-9 -]{1,30}$/.test(v.account.trim())?v.account.trim():'';
       if(account)list.push({id:'m1',type:'bank',name:bank,account:account,qr:'',order:1});
-      if(isQr(v.linePayQr))list.push({id:SLOTS[list.length],type:'linepay',name:'',account:'',qr:v.linePayQr,order:list.length+1});
+      // 舊的 linePayQr 不再轉換（2026-11-29 LINE Pay 不放 QR：個人收款碼會過期）
     }
     list.sort(function(a,b){return a.order-b.order||(a.id<b.id?-1:1);});
     return {methods:list};
@@ -286,7 +286,7 @@
     var name=title(m),h='<div class="pay-block pm-pay'+(large?' is-large':'')+'"'+(tabs?' role="tabpanel" id="pmPanel'+i+'" aria-labelledby="pmTab'+i+'"'+(i?' hidden':''):'')+'>';
     h+='<h3>'+esc(name)+'</h3>';
     if(m.type==='bank'&&m.name)h+='<div class="pay-row"><span>銀行</span><b>'+esc(m.name)+'</b></div>';
-    if(m.account)h+='<div class="pay-row"><span>帳號</span><b class="pay-acct">'+esc(m.account)+'</b><button type="button" class="pay-copy" data-copy="'+esc(m.type==='bank'?digits(m.account):m.account)+'" data-copy-what="帳號">複製</button></div>';
+    if(m.account)h+='<div class="pay-row"><span>'+(m.type==='linepay'?'LINE ID':'帳號')+'</span><b class="pay-acct">'+esc(m.account)+'</b><button type="button" class="pay-copy" data-copy="'+esc(m.type==='bank'?digits(m.account):m.account)+'" data-copy-what="'+(m.type==='linepay'?'LINE ID':'帳號')+'">複製</button></div>';
     if(m.qr)h+='<div class="pm-qr"><button type="button" class="pm-qr-btn" data-qr-zoom data-qr-name="'+esc(name)+'" aria-pressed="false" aria-label="放大 '+esc(name)+' QR Code"><img src="'+esc(m.qr)+'" alt="'+esc(name)+' QR Code"></button>'+
       '<div class="pm-qr-side"><span class="pm-qr-tip" data-qr-tip>點圖放大</span><a class="pm-save" download="foodjun-'+m.type+'-qr.'+(/^data:image\/png/.test(m.qr)?'png':'jpg')+'" href="'+esc(m.qr)+'">儲存圖片</a></div></div>';
     return h+'</div>';

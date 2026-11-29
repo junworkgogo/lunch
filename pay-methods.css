@@ -86,3 +86,7 @@
 .pm-pay[hidden]{display:none}
 .pm-note{text-align:center}
 @media(max-width:768px){.pay-dlg .pm-chip,.pay-dlg .pm-save{min-height:40px}}
+/* 2026-11-29 LINE Pay 不放 QR：選 LINE Pay 時藏起上傳區、顯示說明 */
+.member-payinfo .pm-qr-field[hidden],.member-payinfo [data-pm-line-hint][hidden]{display:none}
+/* 「LINE ID」標籤不換行（原本 34px 只放得下「帳號」兩個字）；銀行那兩列仍是 34px，對齊不變 */
+.pay-dlg .pay-row>span{width:auto;min-width:34px;white-space:nowrap}
