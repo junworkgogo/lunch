@@ -1,0 +1,88 @@
+/* 2026-11-29 收款資料：多筆付款方式（members.js 的 .pm-v2）與付款視窗（pay.js 的 .pm-*）。
+   配色只用深灰、淺灰；選中狀態沿用全站 .chip 的淺橘。 */
+
+/* ── 我的帳號 → 收款資料 ── */
+.member-page .account-tab-panels .member-payinfo.pm-v2,.member-dashboard>.member-payinfo.pm-v2{display:block}
+.member-payinfo.pm-v2>h2{margin:0 0 6px}
+.member-payinfo.pm-v2>.member-muted{margin:0 0 16px}
+.pm-list{display:grid;gap:8px}
+.pm-empty{margin:0;padding:14px 16px;border:1px dashed #d9d9d9;border-radius:10px;font-size:13px;line-height:1.6;color:#666}
+.pm-item{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 10px 10px 12px;border:1px solid #e6e6e6;border-radius:10px;background:#fafafa}
+.pm-item.is-editing{border-color:#cfcfcf;background:#f2f2f2}
+.pm-thumb{display:grid;place-items:center;width:44px;height:44px;overflow:hidden;border:1px solid #e6e6e6;border-radius:8px;background:#fff;color:#6b6b6b}
+.pm-thumb img{display:block;width:100%;height:100%;object-fit:contain}
+.pm-thumb svg{width:20px;height:20px}
+.pm-info{min-width:0}
+.pm-info b{display:block;font-size:14px;font-weight:600;color:#292929;overflow-wrap:anywhere}
+.pm-info span{display:block;margin-top:2px;font-size:12.5px;line-height:1.5;color:#666;overflow-wrap:anywhere}
+.pm-item-actions{display:flex;gap:2px}
+.member-payinfo .pm-link{min-height:32px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:#454545;font:inherit;font-size:13px;cursor:pointer}
+.member-payinfo .pm-link:hover:not(:disabled){background:#ebebeb}
+.member-payinfo .pm-link:disabled{color:#9a9a9a;cursor:default}
+.member-payinfo .pm-link:focus-visible{outline:2px solid #6b6b6b;outline-offset:1px}
+.member-payinfo>.pm-add{display:inline-flex;margin-top:12px}
+.member-payinfo>.pm-add[hidden]{display:none}
+
+.pm-editor{margin-top:12px;padding:16px;border:1px solid #dedede;border-radius:12px;background:#fff}
+.pm-editor[hidden]{display:none}
+.member-payinfo .pm-editor h3{margin:0 0 12px;font-size:15px;font-weight:600;color:#292929}
+.pm-types{display:flex;flex-wrap:wrap;gap:6px;min-width:0;margin:0 0 14px;padding:0;border:0}
+.pm-types legend{float:left;width:100%;margin:0 0 6px;padding:0;font-size:13px;color:#454545}
+.pm-types label{position:relative;display:inline-flex;margin:0}
+.pm-types input{position:absolute;width:1px;height:1px;margin:0;opacity:0}
+.pm-types span{display:inline-flex;align-items:center;min-height:32px;padding:0 13px;border:1px solid #dcdcdc;border-radius:999px;background:#fafafa;font-size:13px;color:#454545;cursor:pointer}
+.pm-types input:checked+span{border-color:#e6b27d;background:#fff0df;color:#874616;font-weight:600}
+.pm-types input:focus-visible+span{outline:2px solid #6b6b6b;outline-offset:2px}
+.pm-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.member-payinfo .pm-fields label{display:grid;gap:6px;min-width:0;margin:0;font-size:13px;color:#454545}
+.member-payinfo .pm-fields label[hidden]{display:none}
+.pm-qr-field{margin-top:14px}
+.pm-label{display:block;margin-bottom:6px;font-size:13px;color:#454545}
+.pm-qr-row{display:flex;align-items:center;gap:12px}
+.pm-qr-preview{display:grid;place-items:center;flex:none;width:72px;height:72px;overflow:hidden;border:1px dashed #d6d6d6;border-radius:10px;background:#fafafa;font-size:11.5px;color:#6b6b6b}
+.pm-qr-preview:has(img){border-style:solid;border-color:#e6e6e6;background:#fff}
+.pm-qr-preview img{display:block;width:100%;height:100%;object-fit:contain}
+.pm-qr-tools{display:flex;flex-wrap:wrap;gap:6px}
+.member-payinfo .pm-qr-pick{position:relative;overflow:hidden;cursor:pointer}
+.member-payinfo .pm-qr-pick:focus-within{outline:2px solid #6b6b6b;outline-offset:2px}
+.member-payinfo input.pm-file{position:absolute;top:0;left:0;width:1px;height:1px;padding:0;margin:0;border:0;opacity:0}
+.member-payinfo .pm-qr-tools [hidden]{display:none}
+.pm-hint{margin:8px 0 0;font-size:12px;line-height:1.55;color:#666}
+.pm-hint:empty{display:none}
+.pm-editor-actions{display:flex;gap:8px;margin-top:16px}
+.member-payinfo .pm-editor-actions .btn{margin:0}
+.member-payinfo.pm-v2>.payinfo-status{margin:12px 0 0}
+
+@media(max-width:768px){
+  .pm-item{grid-template-columns:40px minmax(0,1fr);row-gap:6px}
+  .pm-thumb{width:40px;height:40px}
+  .pm-item-actions{grid-column:2;margin-left:-10px}
+  .member-payinfo .pm-link{min-height:36px}
+  .pm-editor{padding:14px}
+  .pm-fields{grid-template-columns:minmax(0,1fr)}
+  .member-payinfo .pm-fields input{font-size:16px}
+  .pm-types span{min-height:36px}
+}
+
+/* ── 付款視窗 ── */
+.pay-dlg .pm-pay>h3{margin-bottom:6px}
+.pm-qr{display:flex;align-items:flex-end;gap:12px;margin-top:8px}
+.pay-dlg .pm-qr-btn{display:block;flex:none;width:104px;padding:6px;border:1px solid #e6e6e6;border-radius:12px;background:#fff;cursor:zoom-in}
+.pm-qr-btn img{display:block;width:100%;height:auto;border-radius:6px}
+.pm-qr-btn:focus-visible{outline:2px solid #6b6b6b;outline-offset:2px}
+.pm-qr-side{display:flex;flex-direction:column;gap:6px;padding-bottom:4px;font-size:12px;color:#666}
+.pay-dlg .pm-save{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border:1px solid #dcdcdc;border-radius:999px;background:#fff;color:#454545;font-size:13px;text-decoration:none;white-space:nowrap}
+.pay-dlg .pm-save:focus-visible{outline:2px solid #6b6b6b;outline-offset:2px}
+.pm-pay.is-large .pm-qr,.pm-pay.is-big .pm-qr{flex-direction:column;align-items:center}
+.pm-pay.is-large .pm-qr-side,.pm-pay.is-big .pm-qr-side{align-items:center;padding:0}
+.pay-dlg .pm-pay.is-large .pm-qr-btn{width:min(200px,100%)}
+.pay-dlg .pm-pay.is-big .pm-qr-btn{width:100%;cursor:zoom-out}
+.pm-switch{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 0;padding-top:14px;border-top:1px solid #0000000f}
+.pay-dlg .pm-chip{min-height:34px;padding:0 14px;border:1px solid #dcdcdc;border-radius:999px;background:#fff;color:#454545;font:inherit;font-size:13px;cursor:pointer}
+.pay-dlg .pm-chip[aria-selected=true]{border-color:#e6b27d;background:#fff0df;color:#874616;font-weight:600}
+.pay-dlg .pm-chip:focus-visible{outline:2px solid #6b6b6b;outline-offset:2px}
+.pm-switch~.pm-pay{margin-top:12px;padding-top:0;border-top:0}
+.pm-switch~.pm-pay>h3{display:none}
+.pm-pay[hidden]{display:none}
+.pm-note{text-align:center}
+@media(max-width:768px){.pay-dlg .pm-chip,.pay-dlg .pm-save{min-height:40px}}

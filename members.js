@@ -155,12 +155,23 @@
       '<p class="member-muted member-unsaved" data-unsaved hidden>上方為預覽，尚未儲存</p>'+
       '<button class="btn primary" type="submit">儲存修改</button>'+messageBox()+'</form></dialog>'+
       // 2026-11-18 收款資料：當負責人時，參加的人按「付款」會看到（pay.js）
-      '<form class="member-editor member-payinfo" data-payinfo novalidate><h2>收款資料</h2>'+
-      '<p class="member-muted">你當團購負責人時，參加的人按「付款」會看到這裡的銀行帳號。登入本站的會員都看得到，請只填可以給同事看的資料；不填就不會顯示。</p>'+
-      '<label>銀行（代碼和名稱）<input name="bank" maxlength="40" placeholder="例如：822 中國信託" autocomplete="off"></label>'+
-      '<label>帳號<input name="account" maxlength="30" inputmode="numeric" placeholder="例如：1234-5678-9012" autocomplete="off"></label>'+
-      '<p class="payinfo-status" data-pay-status role="status" aria-live="polite" hidden></p>'+
-      '<button class="btn primary" type="submit" disabled>儲存收款資料</button></form></div>');
+      // 2026-11-29 改成多筆付款方式（銀行、LINE Pay、街口、其他，每筆可附 QR Code），最多 5 種
+      '<form class="member-editor member-payinfo pm-v2" data-payinfo novalidate><h2>收款資料</h2>'+
+      '<p class="member-muted">你當團購負責人或收款人時，參加的人按「付款」會看到這裡的付款方式。登入本站的會員都看得到，請只填可以給同事看的資料；最多 5 種。</p>'+
+      '<div class="pm-list" data-pm-list><p class="pm-empty">正在讀取收款資料…</p></div>'+
+      '<div class="pm-editor" data-pm-editor hidden><h3 data-pm-title>新增付款方式</h3>'+
+      '<fieldset class="pm-types"><legend>種類</legend>'+
+      [['bank','銀行轉帳'],['linepay','LINE Pay'],['jkopay','街口支付'],['other','其他']].map(function(t){return '<label><input type="radio" name="pmType" value="'+t[0]+'"><span>'+t[1]+'</span></label>';}).join('')+
+      '</fieldset><div class="pm-fields">'+
+      '<label data-pm-name-wrap><span data-pm-name-label>銀行（代碼和名稱）</span><input name="pmName" maxlength="40" autocomplete="off"></label>'+
+      '<label><span data-pm-acct-label>帳號</span><input name="pmAccount" maxlength="40" autocomplete="off"></label></div>'+
+      '<div class="pm-qr-field"><span class="pm-label">QR Code（選填）</span><div class="pm-qr-row"><span class="pm-qr-preview" data-pm-qr-preview>未上傳</span>'+
+      '<div class="pm-qr-tools"><label class="btn sm pm-qr-pick"><span data-pm-qr-pick-text>上傳圖片</span><input type="file" accept="image/*" class="pm-file" data-pm-qr-file></label>'+
+      '<button type="button" class="btn sm" data-pm-qr-remove hidden>移除圖片</button></div></div>'+
+      '<p class="pm-hint" data-pm-qr-status></p></div>'+
+      '<div class="pm-editor-actions"><button type="submit" class="btn primary">儲存</button><button type="button" class="btn" data-pm-cancel>取消</button></div></div>'+
+      '<button type="button" class="btn pm-add" data-pm-add hidden>＋ 新增付款方式</button>'+
+      '<p class="payinfo-status" data-pay-status role="status" aria-live="polite" hidden></p></form></div>');
     var form = root.querySelector('[data-profile]');
     root.querySelector('[data-logout]').onclick = function() { if(demo()){verified=null;A.setUser(null);go('#/members/login');}else auth.signOut().catch(function(e){notify(root,errorText(e));}); };
     var dialog=root.querySelector('.profile-dialog');
@@ -238,25 +249,112 @@
     wirePayInfo(root,u);if(u.roleManager)wireRoles(root);if(window.LunchAccount)window.LunchAccount.mount(root,u);
   }
   // 2026-11-18 收款資料表單：讀不到舊資料時不給存，免得用空白蓋掉原本的帳號。
+  // 2026-11-29 改成多筆：清單＋一個編輯區（新增／編輯共用）；每次儲存把整筆 payInfo/<uid> 換成新格式（舊的 bank／account／linePayQr 一起換掉）。
   function wirePayInfo(root,u) {
     var f=root.querySelector('[data-payinfo]'),LP=window.LunchPay;if(!f)return;
-    var busy=false,ready=false,status=f.querySelector('[data-pay-status]'),submit=f.querySelector('button[type="submit"]');
+    var status=f.querySelector('[data-pay-status]'),listEl=f.querySelector('[data-pm-list]'),editor=f.querySelector('[data-pm-editor]'),addBtn=f.querySelector('[data-pm-add]');
+    var fileIn=f.querySelector('[data-pm-qr-file]'),qrPrev=f.querySelector('[data-pm-qr-preview]'),qrRemove=f.querySelector('[data-pm-qr-remove]'),qrStatus=f.querySelector('[data-pm-qr-status]');
+    var busy=false,ready=false,list=[],editing=null,draftQr='',qrJob=0,qrBusy=false;
+    var ICON={bank:'<path d="M4 9.5 12 5l8 4.5M5.5 10v7m4.3-7v7m4.4-7v7m4.3-7v7M4 19h16"/>',other:'<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18"/>'};
     function say(t,bad){status.textContent=t;status.classList.toggle('is-bad',!!bad);status.hidden=!t;if(t&&status.scrollIntoView)status.scrollIntoView({block:'nearest'});}
-    if(!LP){say('收款功能沒有載入，請重新整理頁面。',true);return;}
-    A.DB.get('payInfo/'+u.uid).then(function(v){if(!f.isConnected)return;var p=LP.clean(v);f.elements.bank.value=p.bank;f.elements.account.value=p.account;ready=true;submit.disabled=false;}).catch(function(){if(f.isConnected)say('暫時讀不到收款資料，請重新整理後再試。',true);});
-    f.onsubmit=function(e){
-      e.preventDefault();if(busy||!ready)return;
-      var bank=f.elements.bank.value.trim().replace(/\s+/g,' '),account=f.elements.account.value.trim().replace(/\s+/g,' ');
-      if(account&&!/^[0-9][0-9 -]*$/.test(account)){say('帳號只能填數字，可以用空格或 - 分段',true);return;}
-      if(account&&LP.digits(account).length<6){say('帳號看起來太短，請再確認',true);return;}
-      if(account&&!bank){say('請填銀行代碼和名稱，付款的人才知道要轉到哪家銀行',true);return;}
-      if(bank&&!account){say('填了銀行也要填帳號',true);return;}
-      var p={updatedAt:A.now()};if(bank)p.bank=bank;p.bank=bank;p.account=account;
-      submit.disabled=true;say('儲存中…');
-      A.DB.update('payInfo/'+u.uid,p).then(function(){
+    if(!LP||!LP.pack){say('收款功能沒有載入，請重新整理頁面。',true);listEl.innerHTML='';return;}
+    function summary(m){
+      var parts=[];if(m.type==='bank'&&m.name)parts.push(m.name);if(m.account)parts.push(m.account);if(m.qr)parts.push('有 QR Code');
+      return parts.join(' · ');
+    }
+    function draw(){
+      if(!list.length)listEl.innerHTML='<p class="pm-empty">還沒有付款方式；參加的人按「付款」時，會請他們直接找你付款。</p>';
+      else listEl.innerHTML=list.map(function(m){
+        var thumb=m.qr?'<img src="'+A.esc(m.qr,true)+'" alt="">':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+(ICON[m.type]||ICON.other)+'</svg>';
+        return '<div class="pm-item'+(editing===m.id?' is-editing':'')+'" data-pm-id="'+m.id+'"><span class="pm-thumb" aria-hidden="true">'+thumb+'</span>'+
+          '<div class="pm-info"><b>'+esc(LP.title(m))+'</b><span>'+esc(summary(m))+'</span></div>'+
+          '<div class="pm-item-actions"><button type="button" class="pm-link" data-pm-edit="'+m.id+'" aria-label="編輯 '+esc(LP.title(m))+'">編輯</button><button type="button" class="pm-link" data-pm-del="'+m.id+'" aria-label="刪除 '+esc(LP.title(m))+'">刪除</button></div></div>';
+      }).join('');
+      addBtn.hidden=!ready||editing!==null||list.length>=LP.MAX_METHODS;
+      listEl.querySelectorAll('button').forEach(function(b){b.disabled=busy||editing!==null;});
+    }
+    function setQr(v){
+      draftQr=v||'';
+      qrPrev.innerHTML=draftQr?'<img src="'+A.esc(draftQr,true)+'" alt="QR Code 預覽">':'未上傳';
+      qrRemove.hidden=!draftQr;
+      f.querySelector('[data-pm-qr-pick-text]').textContent=draftQr?'換一張':'上傳圖片';
+    }
+    function typeChanged(){
+      var t=(f.querySelector('input[name="pmType"]:checked')||{}).value||'bank',nameWrap=f.querySelector('[data-pm-name-wrap]'),acct=f.elements.pmAccount;
+      nameWrap.hidden=!(t==='bank'||t==='other');
+      f.querySelector('[data-pm-name-label]').textContent=t==='bank'?'銀行（代碼和名稱）':'名稱';
+      f.elements.pmName.placeholder=t==='bank'?'例如：822 中國信託':'例如：全支付';
+      f.querySelector('[data-pm-acct-label]').textContent=t==='bank'?'帳號':'帳號或 ID（選填）';
+      acct.placeholder=t==='bank'?'例如：1234-5678-9012':'不填就只顯示 QR Code';
+      acct.inputMode=t==='bank'?'numeric':'text';
+      qrStatus.textContent=t==='bank'?'選填：銀行 App 的收款碼截圖':'建議上傳 App 裡的收款碼截圖，參加的人可以直接掃';
+    }
+    function openEditor(m){
+      editing=m?m.id:'';qrJob++;qrBusy=false;fileIn.value='';
+      f.querySelector('[data-pm-title]').textContent=m?'編輯付款方式':'新增付款方式';
+      var t=m?m.type:(list.some(function(x){return x.type==='bank';})?'linepay':'bank');
+      f.querySelectorAll('input[name="pmType"]').forEach(function(r){r.checked=r.value===t;});
+      f.elements.pmName.value=m?m.name:'';f.elements.pmAccount.value=m?m.account:'';
+      setQr(m?m.qr:'');typeChanged();say('');
+      editor.hidden=false;draw();
+      var first=f.querySelector('input[name="pmType"]:checked');if(first)first.focus();
+      if(editor.scrollIntoView)editor.scrollIntoView({block:'nearest'});
+    }
+    function closeEditor(){var back=editing;editing=null;qrJob++;qrBusy=false;editor.hidden=true;draw();var b=back&&listEl.querySelector('[data-pm-edit="'+back+'"]');(b||addBtn).focus&&(b||addBtn).focus();}
+    function save(next,ok){
+      busy=true;draw();say('儲存中…');
+      var payload={updatedAt:A.now()},packed=LP.pack(next);if(Object.keys(packed).length)payload.methods=packed;
+      return A.DB.set('payInfo/'+u.uid,payload).then(function(){
         LP.forget(u.uid);if(!f.isConnected)return;
-        say(LP.hasInfo(p)?'已儲存，參加的人按「付款」就看得到。':'已儲存；目前沒有收款資料，付款視窗會請大家直接找你付款。');A.toast('收款資料已儲存');
-      }).catch(function(er){if(f.isConnected)say(errorText(er),true);}).finally(function(){if(f.isConnected)submit.disabled=false;});
+        list=LP.clean(payload).methods;editing=null;editor.hidden=true;
+        say(ok);A.toast('收款資料已儲存');
+      }).catch(function(er){if(f.isConnected)say(errorText(er),true);}).finally(function(){busy=false;if(f.isConnected)draw();});
+    }
+    A.DB.get('payInfo/'+u.uid).then(function(v){if(!f.isConnected)return;list=LP.clean(v).methods;ready=true;draw();}).catch(function(){if(!f.isConnected)return;listEl.innerHTML='';say('暫時讀不到收款資料，請重新整理後再試。',true);});
+    addBtn.onclick=function(){if(ready&&!busy&&list.length<LP.MAX_METHODS)openEditor(null);};
+    listEl.addEventListener('click',function(e){
+      var ed=e.target.closest('[data-pm-edit]'),del=e.target.closest('[data-pm-del]');
+      if(busy||!ready||editing!==null)return;
+      if(ed){openEditor(list.filter(function(m){return m.id===ed.getAttribute('data-pm-edit');})[0]);return;}
+      if(del){
+        var m=list.filter(function(x){return x.id===del.getAttribute('data-pm-del');})[0];if(!m)return;
+        if(!window.confirm('要刪除「'+LP.title(m)+'」這個付款方式嗎？'))return;
+        save(list.filter(function(x){return x!==m;}),'已刪除「'+LP.title(m)+'」。');
+      }
+    });
+    f.querySelectorAll('input[name="pmType"]').forEach(function(r){r.addEventListener('change',typeChanged);});
+    f.querySelector('[data-pm-cancel]').onclick=function(){if(!busy)closeEditor();};
+    qrRemove.onclick=function(){qrJob++;qrBusy=false;fileIn.value='';setQr('');qrStatus.textContent='已移除圖片，按儲存才會生效';};
+    fileIn.addEventListener('change',function(){
+      var file=fileIn.files&&fileIn.files[0];if(!file)return;
+      var job=++qrJob;qrBusy=true;qrStatus.textContent='正在處理圖片…';
+      LP.compressQr(file).then(function(d){if(job!==qrJob||!f.isConnected)return;setQr(d);qrStatus.textContent='已放上預覽（約 '+Math.ceil(d.length*.75/1024)+' KB），按儲存才會生效';})
+        .catch(function(er){if(job===qrJob&&f.isConnected)qrStatus.textContent=er.message;})
+        .finally(function(){if(job===qrJob){qrBusy=false;fileIn.value='';}});
+    });
+    f.onsubmit=function(e){
+      e.preventDefault();if(busy||!ready||editing===null)return;
+      if(qrBusy){say('圖片還在處理，請稍候再按儲存',true);return;}
+      var t=(f.querySelector('input[name="pmType"]:checked')||{}).value;
+      var name=f.elements.pmName.value.trim().replace(/\s+/g,' '),account=f.elements.pmAccount.value.trim().replace(/\s+/g,' ');
+      if(!LP.TYPES.hasOwnProperty(t)){say('請選付款方式的種類',true);return;}
+      if(t!=='bank'&&t!=='other')name='';
+      if(name&&!LP.textOk(name,40)){say('名稱最多 40 個字，不能換行',true);return;}
+      if(account&&!LP.textOk(account,40)){say('帳號最多 40 個字，不能換行',true);return;}
+      if(t==='bank'){
+        if(!name){say('請填銀行代碼和名稱，付款的人才知道要轉到哪家銀行',true);f.elements.pmName.focus();return;}
+        if(account&&!LP.bankAccountOk(account)){say('銀行帳號只能填數字，可以用空格或 - 分段',true);f.elements.pmAccount.focus();return;}
+        if(account&&LP.digits(account).length<6){say('帳號看起來太短，請再確認',true);f.elements.pmAccount.focus();return;}
+        if(!account&&!draftQr){say('請填帳號，或上傳銀行 App 的收款碼',true);f.elements.pmAccount.focus();return;}
+      }else{
+        if(t==='other'&&!name){say('請填這個付款方式的名稱，例如：全支付',true);f.elements.pmName.focus();return;}
+        if(!account&&!draftQr){say('請上傳收款碼，或填帳號／ID',true);return;}
+      }
+      var id=editing||LP.SLOTS.filter(function(s){return !list.some(function(m){return m.id===s;});})[0];
+      if(!id){say('最多 '+LP.MAX_METHODS+' 種付款方式',true);return;}
+      var item={id:id,type:t,name:name,account:account,qr:draftQr};
+      var next=editing?list.map(function(m){return m.id===editing?item:m;}):list.concat([item]);
+      save(next,'已儲存，參加的人按「付款」就看得到。');
     };
   }
   function wireRoles(root){

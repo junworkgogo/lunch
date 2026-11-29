@@ -1,21 +1,55 @@
 /* 2026-11-18 付款：負責人的收款資料（銀行帳號＋LINE Pay 收款碼）與參加者的「付款」視窗。
    資料存在 payInfo/<會員uid>：{bank, account, linePayQr, updatedAt}；只有本人能寫，登入會員可讀（規則見 database.rules.json）。
-   公開的方式沒辦法一鍵打開 LINE Pay 或銀行 App 並帶入金額（研究見 研究-付款導流-20261118.md），所以這裡做「複製」與「收款碼圖片」。 */
+   公開的方式沒辦法一鍵打開 LINE Pay 或銀行 App 並帶入金額（研究見 研究-付款導流-20261118.md），所以這裡做「複製」與「收款碼圖片」。
+   2026-11-29 改成多筆付款方式：payInfo/<uid> = {methods:{m1..m5:{type,name,account,qr,order}}, updatedAt}；
+   type＝bank／linepay／jkopay／other。舊資料（bank、account、linePayQr）讀的時候自動轉成方式清單，存檔時整筆換成新格式。 */
 (function(){
   'use strict';
   var A=window.LunchApp;
-  var QR_LIMIT=280000;
+  var QR_LIMIT=200000,MAX_METHODS=5,SLOTS=['m1','m2','m3','m4','m5'];
+  var TYPES={bank:'銀行轉帳',linepay:'LINE Pay',jkopay:'街口支付',other:'其他'};
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function money(n){return '$'+(Number(n)||0).toLocaleString('en-US');}
   function digits(s){return String(s||'').replace(/\D/g,'');}
   function isQr(v){return typeof v==='string'&&v.length<=300000&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(v);}
+  function textOk(v,max){return typeof v==='string'&&v.trim().length>0&&v.trim().length<=max&&!/[\u0000-\u001f\u007f]/.test(v);}
+  function bankAccountOk(v){return typeof v==='string'&&v.length<=30&&/^[0-9][0-9 -]*$/.test(v);}
+  function cleanMethod(m,id){
+    if(!m||typeof m!=='object'||!TYPES.hasOwnProperty(m.type))return null;
+    var named=m.type==='bank'||m.type==='other',name=named&&textOk(m.name,40)?m.name.trim():'';
+    var account=textOk(m.account,40)?m.account.trim():'';
+    if(m.type==='bank'&&!bankAccountOk(account))account='';
+    if(m.type==='other'&&!name)return null;
+    var qr=isQr(m.qr)?m.qr:'';
+    if(!account&&!qr)return null;
+    var order=Number(m.order);
+    return {id:id,type:m.type,name:name,account:account,qr:qr,order:Number.isFinite(order)?order:0};
+  }
+  // 回傳 {methods:[…依順序]}；舊格式（只有 bank／account／linePayQr）轉成方式清單
   function clean(v){
     v=v&&typeof v==='object'?v:{};
-    var bank=typeof v.bank==='string'?v.bank.trim().slice(0,40):'';
-    var account=typeof v.account==='string'&&/^[0-9 -]{1,30}$/.test(v.account.trim())?v.account.trim():'';
-    return {bank:bank,account:account,linePayQr:isQr(v.linePayQr)?v.linePayQr:''};
+    var list=[];
+    if(Array.isArray(v.methods)){ // 已經整理過的結果再整理一次（付款視窗會這樣用），結果要一樣
+      v.methods.forEach(function(m){var c=m&&SLOTS.indexOf(m.id)>=0&&!list.some(function(x){return x.id===m.id;})?cleanMethod(m,m.id):null;if(c)list.push(c);});
+    }else if(v.methods&&typeof v.methods==='object'){
+      SLOTS.forEach(function(id){var m=cleanMethod(v.methods[id],id);if(m)list.push(m);});
+    }else{
+      var bank=typeof v.bank==='string'?v.bank.trim().slice(0,40):'';
+      var account=typeof v.account==='string'&&/^[0-9 -]{1,30}$/.test(v.account.trim())?v.account.trim():'';
+      if(account)list.push({id:'m1',type:'bank',name:bank,account:account,qr:'',order:1});
+      if(isQr(v.linePayQr))list.push({id:SLOTS[list.length],type:'linepay',name:'',account:'',qr:v.linePayQr,order:list.length+1});
+    }
+    list.sort(function(a,b){return a.order-b.order||(a.id<b.id?-1:1);});
+    return {methods:list};
   }
-  function hasInfo(p){return !!(p&&(p.account||p.linePayQr));}
+  function hasInfo(p){return !!(p&&p.methods&&p.methods.length);}
+  function title(m){return m.type==='other'?(m.name||'其他'):TYPES[m.type];}
+  // 存檔用：依清單順序重編 order，只帶有值的欄位
+  function pack(list){
+    var out={};
+    list.forEach(function(m,i){var o={type:m.type,order:i+1};if(m.name&&(m.type==='bank'||m.type==='other'))o.name=m.name;if(m.account)o.account=m.account;if(m.qr)o.qr=m.qr;out[m.id]=o;});
+    return out;
+  }
   function get(uid){
     if(!uid||!A||!A.DB)return Promise.resolve(null);
     var user=A.getUser();
@@ -201,8 +235,26 @@
         return;
       }
       var zoom=e.target.closest('[data-qr-zoom]');
-      if(zoom){var large=dlg.classList.toggle('is-big');zoom.setAttribute('aria-pressed',String(large));zoom.setAttribute('aria-label',large?'縮小 QR Code':'放大 QR Code');}
+      if(zoom){
+        var block=zoom.closest('.pm-pay')||dlg,large=block.classList.toggle('is-big'),tip=block.querySelector('[data-qr-tip]');
+        zoom.setAttribute('aria-pressed',String(large));zoom.setAttribute('aria-label',(large?'縮小 ':'放大 ')+(zoom.getAttribute('data-qr-name')||'')+' QR Code');
+        if(tip)tip.textContent=large?'點圖縮小':'點圖放大';
+        return;
+      }
+      var tab=e.target.closest('[data-pm-tab]');
+      if(tab)selectTab(Number(tab.getAttribute('data-pm-tab')),false);
     });
+    // 上方切換版：左右鍵換付款方式
+    ov.addEventListener('keydown',function(e){
+      var tab=e.target.closest&&e.target.closest('[data-pm-tab]');if(!tab)return;
+      var n=dlg.querySelectorAll('[data-pm-tab]').length,i=Number(tab.getAttribute('data-pm-tab'));
+      if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();selectTab((i+1)%n,true);}
+      else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();selectTab((i+n-1)%n,true);}
+    });
+    function selectTab(i,focus){
+      dlg.querySelectorAll('[data-pm-tab]').forEach(function(t,k){var on=k===i;t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;if(on&&focus)t.focus();});
+      dlg.querySelectorAll('.pm-pay[role=tabpanel]').forEach(function(panel,k){panel.hidden=k!==i;});
+    }
     (ov.querySelector('[data-pay-close]:not(.pay-x)')||dlg).focus();
 
     var p=clean(o.info);
@@ -213,17 +265,30 @@
     }else if(!o.info||!hasInfo(p)){
       body.innerHTML='<p class="pay-empty">'+esc(o.ownerName||'負責人')+' 還沒有設定收款資料，請直接找這位收款人付款。</p>';
     }else if(hasInfo(p)){
-      var html='';
-      if(p.account)html+='<div class="pay-block"><h3>銀行轉帳</h3>'+
-        (p.bank?'<div class="pay-row"><span>銀行</span><b>'+esc(p.bank)+'</b></div>':'')+
-        '<div class="pay-row"><span>帳號</span><b class="pay-acct">'+esc(p.account)+'</b><button type="button" class="pay-copy" data-copy="'+esc(digits(p.account))+'" data-copy-what="帳號">複製</button></div></div>';
-      if(p.linePayQr)html+='<div class="pay-block"><h3>收款人提供的 QR Code</h3><p class="pay-note">請在付款服務核對收款人；掃碼或開啟圖片不代表已付款。</p><button type="button" class="pay-copy" data-qr-zoom aria-pressed="false" aria-label="放大 QR Code">放大／縮小</button><img class="pay-qr" style="height:auto;max-width:100%" src="'+esc(p.linePayQr)+'" alt="收款人提供的 QR Code"><a class="btn sm" download="foodjun-payment-qr.png" href="'+esc(p.linePayQr)+'">儲存圖片</a></div>';
+      // 2026-11-29 多筆付款方式：使用者選「上方切換」版——兩種以上時上方一排按鈕、一次顯示一種（QR 大圖）
+      var list=p.methods,tabs=list.length>1,html='';
+      if(tabs)html+='<div class="pm-switch" role="tablist" aria-label="付款方式">'+list.map(function(m,i){
+        return '<button type="button" role="tab" class="pm-chip" id="pmTab'+i+'" aria-controls="pmPanel'+i+'" aria-selected="'+(i===0)+'" tabindex="'+(i===0?0:-1)+'" data-pm-tab="'+i+'">'+esc(chipLabel(m))+'</button>';
+      }).join('')+'</div>';
+      html+=list.map(function(m,i){return methodHtml(m,i,true,tabs);}).join('');
+      if(list.some(function(m){return m.qr;}))html+='<p class="pay-note pm-note">掃碼付款時請核對收款人；掃碼或儲存圖片不代表已付款。</p>';
       body.innerHTML=html;
     }else{
       body.innerHTML='';
     }
     return {element:ov,remove:remove};
   }
+  function chipLabel(m){return m.type==='bank'?(m.name.replace(/^\s*\d{3,4}\s*/,'')||'銀行轉帳'):title(m);}
+  function methodHtml(m,i,large,tabs){
+    var name=title(m),h='<div class="pay-block pm-pay'+(large?' is-large':'')+'"'+(tabs?' role="tabpanel" id="pmPanel'+i+'" aria-labelledby="pmTab'+i+'"'+(i?' hidden':''):'')+'>';
+    h+='<h3>'+esc(name)+'</h3>';
+    if(m.type==='bank'&&m.name)h+='<div class="pay-row"><span>銀行</span><b>'+esc(m.name)+'</b></div>';
+    if(m.account)h+='<div class="pay-row"><span>帳號</span><b class="pay-acct">'+esc(m.account)+'</b><button type="button" class="pay-copy" data-copy="'+esc(m.type==='bank'?digits(m.account):m.account)+'" data-copy-what="帳號">複製</button></div>';
+    if(m.qr)h+='<div class="pm-qr"><button type="button" class="pm-qr-btn" data-qr-zoom data-qr-name="'+esc(name)+'" aria-pressed="false" aria-label="放大 '+esc(name)+' QR Code"><img src="'+esc(m.qr)+'" alt="'+esc(name)+' QR Code"></button>'+
+      '<div class="pm-qr-side"><span class="pm-qr-tip" data-qr-tip>點圖放大</span><a class="pm-save" download="foodjun-'+m.type+'-qr.'+(/^data:image\/png/.test(m.qr)?'png':'jpg')+'" href="'+esc(m.qr)+'">儲存圖片</a></div></div>';
+    return h+'</div>';
+  }
 
-  window.LunchPay={get:get,forget:forget,clean:clean,hasInfo:hasInfo,compressQr:compressQr,open:open,isQr:isQr,digits:digits};
+  window.LunchPay={get:get,forget:forget,clean:clean,hasInfo:hasInfo,compressQr:compressQr,open:open,isQr:isQr,digits:digits,
+    pack:pack,title:title,textOk:textOk,bankAccountOk:bankAccountOk,TYPES:TYPES,SLOTS:SLOTS,MAX_METHODS:MAX_METHODS};
 })();
