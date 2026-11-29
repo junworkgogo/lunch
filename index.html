@@ -2501,7 +2501,8 @@ function pageAdmin(root,gid,q){
   // 舊版（沒有 v:2）存的勾選一律不沿用，才會套到新預設；送達地址、聯絡電話照舊保留。
   var copyChoices=Object.assign({shopName:true,shopPhone:false,contactName:false,contactPhone:true,deliveryAddress:true,items:true,totals:true,orderers:true},(savedCopy.v===2&&savedCopy.choices)||{});
   var copyValues={deliveryAddress:typeof savedCopy.deliveryAddress==='string'&&savedCopy.deliveryAddress.trim()?savedCopy.deliveryAddress.slice(0,300):'臺中市西屯區惠來里市政路500號11樓-3號',contactPhone:typeof savedCopy.contactPhone==='string'&&savedCopy.contactPhone.trim()?savedCopy.contactPhone.slice(0,60):'04 2254 5358'};
-  var copyFields=[['shopName','店家名稱'],['shopPhone','店家電話'],['contactName','聯絡人'],['contactPhone','聯絡電話'],['deliveryAddress','送達地址＋地圖'],['items','點餐清單'],['totals','數量與金額'],['orderers','訂購人']];
+  // 2026-11-29 使用者選 A 精簡版名稱（只改勾選項與輸入框標籤；複製出來的文字格式照使用者 11/28 給的範例不變）
+  var copyFields=[['shopName','店名'],['shopPhone','店家電話'],['contactName','聯絡人'],['contactPhone','聯絡電話'],['deliveryAddress','送餐地址'],['items','餐點'],['totals','合計'],['orderers','誰點的']];
   function copyFieldAvailable(key){
     if(key==='shopPhone')return !!group.shop.phone;
     return true;
@@ -2513,7 +2514,8 @@ function pageAdmin(root,gid,q){
   function isColdTemp(x){var g=String(x.group||'').replace(/\s/g,''),c=String(x.choice||'').replace(/\s*\+\s*\$?\s*\d+\s*元?$/,'').trim();return /溫度|冷熱|冷[／\/]熱|冰[／\/]?熱/.test(g)&&/^(冷|冰|冷飲|冰飲)$/.test(c);}
   function copyOptChoices(opts){return opts.filter(function(x){return x&&String(x.choice||'').trim()&&!isColdTemp(x);}).map(function(x){return String(x.choice).trim();});}
   // 公司地址用使用者指定的地圖短網址，其他地址才用 Google 地圖搜尋連結
-  function deliveryMapUrl(addr){return /^[臺台]中市西屯區(惠來里)?市政路500號/.test(addr.replace(/\s/g,''))?'https://maps.app.goo.gl/5fHyAy9paKgVDbJY7':mapUrls(addr).open;}
+  // 2026-11-29 使用者：勾「送餐地址」一定要附上他給的 Google 地圖連結——地址裡有「市政路500號」（全形數字、空格、樓層都算）就用這條
+  function deliveryMapUrl(addr){return /市政路500號/.test(String(addr).normalize('NFKC').replace(/\s/g,''))?'https://maps.app.goo.gl/5fHyAy9paKgVDbJY7':mapUrls(addr).open;}
   // 同一品項裡，複製出來文字相同的規格併成一行：「訂購人：選項 ×數量」；沒有選項也沒勾訂購人就不另起一行
   function copyVariantLines(m){
     var rows=[],byKey=new Map();
@@ -2555,8 +2557,8 @@ function pageAdmin(root,gid,q){
   }
   function copyControls(a){
     var fields=copyFields.map(function(f){var available=copyFieldAvailable(f[0]);return '<label'+(available?'':' class="is-unavailable"')+'><input type="checkbox" data-summary-field="'+f[0]+'"'+(copyChoices[f[0]]&&available?' checked':'')+(available?'':' disabled')+'><span>'+f[1]+(available?'':'（未填）')+'</span></label>';}).join('');
-    return '<section class="summary-copy-panel" aria-label="自訂複製內容"><div class="summary-copy-toolbar"><button type="button" class="btn primary copy-icon" id="copySum" aria-label="複製文字" title="複製文字">'+I('copy',16)+'</button><fieldset class="summary-copy-fields"><legend>選擇複製內容</legend>'+fields+'</fieldset></div>'+
-      '<div class="summary-copy-values"><div class="fld"><label for="summaryDelivery">送達地址</label><input id="summaryDelivery" data-summary-value="deliveryAddress" maxlength="300" autocomplete="off" placeholder="填入公司或收餐地址" value="'+esc(copyValues.deliveryAddress,true)+'"></div><div class="fld"><label for="summaryPhone">聯絡電話</label><input id="summaryPhone" data-summary-value="contactPhone" type="tel" maxlength="60" autocomplete="off" placeholder="收餐聯絡電話" value="'+esc(copyValues.contactPhone,true)+'"></div></div>'+
+    return '<section class="summary-copy-panel" aria-label="自訂複製內容"><div class="summary-copy-toolbar"><button type="button" class="btn primary copy-icon" id="copySum" aria-label="複製文字" title="複製文字">'+I('copy',16)+'</button><fieldset class="summary-copy-fields"><legend>複製時包含</legend>'+fields+'</fieldset></div>'+
+      '<div class="summary-copy-values"><div class="fld"><label for="summaryDelivery">送餐地址</label><input id="summaryDelivery" data-summary-value="deliveryAddress" maxlength="300" autocomplete="off" placeholder="填入公司或收餐地址" value="'+esc(copyValues.deliveryAddress,true)+'"></div><div class="fld"><label for="summaryPhone">聯絡電話</label><input id="summaryPhone" data-summary-value="contactPhone" type="tel" maxlength="60" autocomplete="off" placeholder="收餐聯絡電話" value="'+esc(copyValues.contactPhone,true)+'"></div></div>'+
       '<details class="summary-copy-preview"><summary>預覽複製內容</summary><pre id="summaryCopyPreview">'+esc(sumText(a))+'</pre></details><p class="err" id="summaryCopyError" role="alert" hidden></p><div id="cpf"></div></section>';
   }
   function summaryInput(event){
