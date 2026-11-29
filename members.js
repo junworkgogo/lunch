@@ -155,18 +155,16 @@
       '<p class="member-muted member-unsaved" data-unsaved hidden>上方為預覽，尚未儲存</p>'+
       '<button class="btn primary" type="submit">儲存修改</button>'+messageBox()+'</form></dialog>'+
       // 2026-11-18 收款資料：當負責人時，參加的人按「付款」會看到（pay.js）
-      // 2026-11-29 改成多筆付款方式（銀行、LINE Pay、其他；銀行與其他可附 QR Code，LINE Pay 只填 LINE ID；既有街口資料保留），最多 5 種
+      // 2026-11-29 改成多筆付款方式（銀行、其他，每筆可附 QR Code；既有街口資料保留；LINE Pay 已移除），最多 5 種
       '<form class="member-editor member-payinfo pm-v2" data-payinfo novalidate><h2>收款資料</h2>'+
       '<p class="member-muted">你當團購負責人或收款人時，參加的人按「付款」會看到這裡的付款方式。登入本站的會員都看得到，請只填可以給同事看的資料；最多 5 種。</p>'+
       '<div class="pm-list" data-pm-list><p class="pm-empty">正在讀取收款資料…</p></div>'+
       '<div class="pm-editor" data-pm-editor hidden><h3 data-pm-title>新增付款方式</h3>'+
       '<fieldset class="pm-types"><legend>種類</legend>'+
-      [['bank','銀行轉帳'],['linepay','LINE Pay'],['other','其他']].map(function(t){return '<label><input type="radio" name="pmType" value="'+t[0]+'"><span>'+t[1]+'</span></label>';}).join('')+
+      [['bank','銀行轉帳'],['other','其他']].map(function(t){return '<label><input type="radio" name="pmType" value="'+t[0]+'"><span>'+t[1]+'</span></label>';}).join('')+
       '</fieldset><div class="pm-fields">'+
       '<label data-pm-name-wrap><span data-pm-name-label>銀行（代碼和名稱）</span><input name="pmName" maxlength="40" autocomplete="off"></label>'+
       '<label><span data-pm-acct-label>帳號</span><input name="pmAccount" maxlength="40" autocomplete="off"></label></div>'+
-      // 2026-11-29 使用者：個人 LINE Pay 收款碼有時間限制 →「拿掉 LINE Pay 上傳」，LINE Pay 只填 LINE ID
-      '<p class="pm-hint" data-pm-line-hint hidden>LINE Pay 個人收款碼有時間限制，過期就掃不到，所以這裡不放 QR Code，請填 LINE ID</p>'+
       '<div class="pm-qr-field"><span class="pm-label">QR Code（選填）</span><div class="pm-qr-row"><span class="pm-qr-preview" data-pm-qr-preview>未上傳</span>'+
       '<div class="pm-qr-tools"><label class="btn sm pm-qr-pick"><span data-pm-qr-pick-text>上傳圖片</span><input type="file" accept="image/*" class="pm-file" data-pm-qr-file></label>'+
       '<button type="button" class="btn sm" data-pm-qr-remove hidden>移除圖片</button></div></div>'+
@@ -286,9 +284,8 @@
       nameWrap.hidden=!(t==='bank'||t==='other');
       f.querySelector('[data-pm-name-label]').textContent=t==='bank'?'銀行（代碼和名稱）':'名稱';
       f.elements.pmName.placeholder=t==='bank'?'例如：822 中國信託':'例如：全支付';
-      var line=t==='linepay';f.querySelector('.pm-qr-field').hidden=line;f.querySelector('[data-pm-line-hint]').hidden=!line;
-      f.querySelector('[data-pm-acct-label]').textContent=t==='bank'?'帳號':line?'LINE ID':'帳號或 ID（選填）';
-      acct.placeholder=t==='bank'?'例如：1234-5678-9012':line?'例如：jun1234':'不填就只顯示 QR Code';
+      f.querySelector('[data-pm-acct-label]').textContent=t==='bank'?'帳號':'帳號或 ID（選填）';
+      acct.placeholder=t==='bank'?'例如：1234-5678-9012':'不填就只顯示 QR Code';
       acct.inputMode=t==='bank'?'numeric':'text';
       qrStatus.textContent=t==='bank'?'選填：銀行 App 的收款碼截圖':'建議上傳 App 裡的收款碼截圖，參加的人可以直接掃';
     }
@@ -302,7 +299,7 @@
         legacy.querySelector('input').addEventListener('change',typeChanged);
         f.querySelector('.pm-types').appendChild(legacy);
       }
-      var t=m?m.type:(list.some(function(x){return x.type==='bank';})?'linepay':'bank');
+      var t=m?m.type:'bank';
       f.querySelectorAll('input[name="pmType"]').forEach(function(r){r.checked=r.value===t;});
       f.elements.pmName.value=m?m.name:'';f.elements.pmAccount.value=m?m.account:'';
       setQr(m?m.qr:'');typeChanged();say('');
@@ -359,12 +356,11 @@
         if(!account&&!draftQr){say('請填帳號，或上傳銀行 App 的收款碼',true);f.elements.pmAccount.focus();return;}
       }else{
         if(t==='other'&&!name){say('請填這個付款方式的名稱，例如：全支付',true);f.elements.pmName.focus();return;}
-        if(t==='linepay'&&!account){say('請填 LINE ID，參加的人才知道要轉給誰',true);f.elements.pmAccount.focus();return;}
         if(!account&&!draftQr){say('請上傳收款碼，或填帳號／ID',true);return;}
       }
       var id=editing||LP.SLOTS.filter(function(s){return !list.some(function(m){return m.id===s;});})[0];
       if(!id){say('最多 '+LP.MAX_METHODS+' 種付款方式',true);return;}
-      var item={id:id,type:t,name:name,account:account,qr:t==='linepay'?'':draftQr};
+      var item={id:id,type:t,name:name,account:account,qr:draftQr};
       var next=editing?list.map(function(m){return m.id===editing?item:m;}):list.concat([item]);
       save(next,'已儲存，參加的人按「付款」就看得到。');
     };

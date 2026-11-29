@@ -2,14 +2,14 @@
    資料存在 payInfo/<會員uid>：{bank, account, linePayQr, updatedAt}；只有本人能寫，登入會員可讀（規則見 database.rules.json）。
    公開的方式沒辦法一鍵打開 LINE Pay 或銀行 App 並帶入金額（研究見 研究-付款導流-20261118.md），所以這裡做「複製」與「收款碼圖片」。
    2026-11-29 改成多筆付款方式：payInfo/<uid> = {methods:{m1..m5:{type,name,account,qr,order}}, updatedAt}；
-   新增 type＝bank／linepay／other；jkopay 僅保留既有資料相容。舊資料（bank、account、linePayQr）讀的時候自動轉成方式清單，存檔時整筆換成新格式。 */
+   新增 type＝bank／other；jkopay 僅保留既有資料相容。2026-11-29 使用者「直接移除 LINE Pay 功能」：linepay 不能新增、既有的也不再顯示（存檔時整筆換掉就消失）。舊資料（bank、account、linePayQr）讀的時候自動轉成方式清單，存檔時整筆換成新格式。 */
 (function(){
   'use strict';
   var A=window.LunchApp;
   var QR_LIMIT=200000,MAX_METHODS=5,SLOTS=['m1','m2','m3','m4','m5'];
-  var TYPES={bank:'銀行轉帳',linepay:'LINE Pay',jkopay:'街口支付',other:'其他'};
+  var TYPES={bank:'銀行轉帳',jkopay:'街口支付',other:'其他'}; // 沒有 linepay：cleanMethod 會把 LINE Pay 整筆略過
   // 街口不再提供新增；讀取、顯示與儲存既有資料仍保留。
-  var SELECTABLE_TYPES=['bank','linepay','other'];
+  var SELECTABLE_TYPES=['bank','other'];
   function canSelectType(type,existingType){return SELECTABLE_TYPES.indexOf(type)>=0||(type==='jkopay'&&existingType==='jkopay');}
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function money(n){return '$'+(Number(n)||0).toLocaleString('en-US');}
@@ -23,7 +23,7 @@
     var account=textOk(m.account,40)?m.account.trim():'';
     if(m.type==='bank'&&!bankAccountOk(account))account='';
     if(m.type==='other'&&!name)return null;
-    var qr=m.type!=='linepay'&&isQr(m.qr)?m.qr:''; // LINE Pay 不放 QR（個人收款碼會過期），舊的 LINE Pay 圖不再顯示
+    var qr=isQr(m.qr)?m.qr:'';
     if(!account&&!qr)return null;
     var order=Number(m.order);
     return {id:id,type:m.type,name:name,account:account,qr:qr,order:Number.isFinite(order)?order:0};
@@ -40,7 +40,7 @@
       var bank=typeof v.bank==='string'?v.bank.trim().slice(0,40):'';
       var account=typeof v.account==='string'&&/^[0-9 -]{1,30}$/.test(v.account.trim())?v.account.trim():'';
       if(account)list.push({id:'m1',type:'bank',name:bank,account:account,qr:'',order:1});
-      // 舊的 linePayQr 不再轉換（2026-11-29 LINE Pay 不放 QR：個人收款碼會過期）
+      // 舊的 linePayQr 不再轉換（2026-11-29 移除 LINE Pay）
     }
     list.sort(function(a,b){return a.order-b.order||(a.id<b.id?-1:1);});
     return {methods:list};
@@ -286,7 +286,7 @@
     var name=title(m),h='<div class="pay-block pm-pay'+(large?' is-large':'')+'"'+(tabs?' role="tabpanel" id="pmPanel'+i+'" aria-labelledby="pmTab'+i+'"'+(i?' hidden':''):'')+'>';
     h+='<h3>'+esc(name)+'</h3>';
     if(m.type==='bank'&&m.name)h+='<div class="pay-row"><span>銀行</span><b>'+esc(m.name)+'</b></div>';
-    if(m.account)h+='<div class="pay-row"><span>'+(m.type==='linepay'?'LINE ID':'帳號')+'</span><b class="pay-acct">'+esc(m.account)+'</b><button type="button" class="pay-copy" data-copy="'+esc(m.type==='bank'?digits(m.account):m.account)+'" data-copy-what="'+(m.type==='linepay'?'LINE ID':'帳號')+'">複製</button></div>';
+    if(m.account)h+='<div class="pay-row"><span>帳號</span><b class="pay-acct">'+esc(m.account)+'</b><button type="button" class="pay-copy" data-copy="'+esc(m.type==='bank'?digits(m.account):m.account)+'" data-copy-what="帳號">複製</button></div>';
     if(m.qr)h+='<div class="pm-qr"><button type="button" class="pm-qr-btn" data-qr-zoom data-qr-name="'+esc(name)+'" aria-pressed="false" aria-label="放大 '+esc(name)+' QR Code"><img src="'+esc(m.qr)+'" alt="'+esc(name)+' QR Code"></button>'+
       '<div class="pm-qr-side"><span class="pm-qr-tip" data-qr-tip>點圖放大</span><a class="pm-save" download="foodjun-'+m.type+'-qr.'+(/^data:image\/png/.test(m.qr)?'png':'jpg')+'" href="'+esc(m.qr)+'">儲存圖片</a></div></div>';
     return h+'</div>';
