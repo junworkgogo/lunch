@@ -2,12 +2,15 @@
    資料存在 payInfo/<會員uid>：{bank, account, linePayQr, updatedAt}；只有本人能寫，登入會員可讀（規則見 database.rules.json）。
    公開的方式沒辦法一鍵打開 LINE Pay 或銀行 App 並帶入金額（研究見 研究-付款導流-20261118.md），所以這裡做「複製」與「收款碼圖片」。
    2026-11-29 改成多筆付款方式：payInfo/<uid> = {methods:{m1..m5:{type,name,account,qr,order}}, updatedAt}；
-   type＝bank／linepay／jkopay／other。舊資料（bank、account、linePayQr）讀的時候自動轉成方式清單，存檔時整筆換成新格式。 */
+   新增 type＝bank／linepay／other；jkopay 僅保留既有資料相容。舊資料（bank、account、linePayQr）讀的時候自動轉成方式清單，存檔時整筆換成新格式。 */
 (function(){
   'use strict';
   var A=window.LunchApp;
   var QR_LIMIT=200000,MAX_METHODS=5,SLOTS=['m1','m2','m3','m4','m5'];
   var TYPES={bank:'銀行轉帳',linepay:'LINE Pay',jkopay:'街口支付',other:'其他'};
+  // 街口不再提供新增；讀取、顯示與儲存既有資料仍保留。
+  var SELECTABLE_TYPES=['bank','linepay','other'];
+  function canSelectType(type,existingType){return SELECTABLE_TYPES.indexOf(type)>=0||(type==='jkopay'&&existingType==='jkopay');}
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function money(n){return '$'+(Number(n)||0).toLocaleString('en-US');}
   function digits(s){return String(s||'').replace(/\D/g,'');}
@@ -290,5 +293,5 @@
   }
 
   window.LunchPay={get:get,forget:forget,clean:clean,hasInfo:hasInfo,compressQr:compressQr,open:open,isQr:isQr,digits:digits,
-    pack:pack,title:title,textOk:textOk,bankAccountOk:bankAccountOk,TYPES:TYPES,SLOTS:SLOTS,MAX_METHODS:MAX_METHODS};
+    pack:pack,title:title,textOk:textOk,bankAccountOk:bankAccountOk,TYPES:TYPES,SELECTABLE_TYPES:SELECTABLE_TYPES,canSelectType:canSelectType,SLOTS:SLOTS,MAX_METHODS:MAX_METHODS};
 })();

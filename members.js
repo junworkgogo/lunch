@@ -155,13 +155,13 @@
       '<p class="member-muted member-unsaved" data-unsaved hidden>上方為預覽，尚未儲存</p>'+
       '<button class="btn primary" type="submit">儲存修改</button>'+messageBox()+'</form></dialog>'+
       // 2026-11-18 收款資料：當負責人時，參加的人按「付款」會看到（pay.js）
-      // 2026-11-29 改成多筆付款方式（銀行、LINE Pay、街口、其他，每筆可附 QR Code），最多 5 種
+      // 2026-11-29 改成多筆付款方式（銀行、LINE Pay、其他，每筆可附 QR Code；既有街口資料保留），最多 5 種
       '<form class="member-editor member-payinfo pm-v2" data-payinfo novalidate><h2>收款資料</h2>'+
       '<p class="member-muted">你當團購負責人或收款人時，參加的人按「付款」會看到這裡的付款方式。登入本站的會員都看得到，請只填可以給同事看的資料；最多 5 種。</p>'+
       '<div class="pm-list" data-pm-list><p class="pm-empty">正在讀取收款資料…</p></div>'+
       '<div class="pm-editor" data-pm-editor hidden><h3 data-pm-title>新增付款方式</h3>'+
       '<fieldset class="pm-types"><legend>種類</legend>'+
-      [['bank','銀行轉帳'],['linepay','LINE Pay'],['jkopay','街口支付'],['other','其他']].map(function(t){return '<label><input type="radio" name="pmType" value="'+t[0]+'"><span>'+t[1]+'</span></label>';}).join('')+
+      [['bank','銀行轉帳'],['linepay','LINE Pay'],['other','其他']].map(function(t){return '<label><input type="radio" name="pmType" value="'+t[0]+'"><span>'+t[1]+'</span></label>';}).join('')+
       '</fieldset><div class="pm-fields">'+
       '<label data-pm-name-wrap><span data-pm-name-label>銀行（代碼和名稱）</span><input name="pmName" maxlength="40" autocomplete="off"></label>'+
       '<label><span data-pm-acct-label>帳號</span><input name="pmAccount" maxlength="40" autocomplete="off"></label></div>'+
@@ -292,6 +292,13 @@
     function openEditor(m){
       editing=m?m.id:'';qrJob++;qrBusy=false;fileIn.value='';
       f.querySelector('[data-pm-title]').textContent=m?'編輯付款方式':'新增付款方式';
+      var legacy=f.querySelector('[data-pm-legacy]');if(legacy)legacy.remove();
+      if(m&&m.type==='jkopay'){
+        legacy=document.createElement('label');legacy.setAttribute('data-pm-legacy','');
+        legacy.innerHTML='<input type="radio" name="pmType" value="jkopay"><span>街口支付（既有資料）</span>';
+        legacy.querySelector('input').addEventListener('change',typeChanged);
+        f.querySelector('.pm-types').appendChild(legacy);
+      }
       var t=m?m.type:(list.some(function(x){return x.type==='bank';})?'linepay':'bank');
       f.querySelectorAll('input[name="pmType"]').forEach(function(r){r.checked=r.value===t;});
       f.elements.pmName.value=m?m.name:'';f.elements.pmAccount.value=m?m.account:'';
@@ -337,7 +344,8 @@
       if(qrBusy){say('圖片還在處理，請稍候再按儲存',true);return;}
       var t=(f.querySelector('input[name="pmType"]:checked')||{}).value;
       var name=f.elements.pmName.value.trim().replace(/\s+/g,' '),account=f.elements.pmAccount.value.trim().replace(/\s+/g,' ');
-      if(!LP.TYPES.hasOwnProperty(t)){say('請選付款方式的種類',true);return;}
+      var original=editing&&list.filter(function(m){return m.id===editing;})[0];
+      if(!LP.canSelectType(t,original&&original.type)){say('請選付款方式的種類',true);return;}
       if(t!=='bank'&&t!=='other')name='';
       if(name&&!LP.textOk(name,40)){say('名稱最多 40 個字，不能換行',true);return;}
       if(account&&!LP.textOk(account,40)){say('帳號最多 40 個字，不能換行',true);return;}
