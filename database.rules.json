@@ -260,6 +260,29 @@
         "linePayQr": {
           ".validate": "newData.isString() && newData.val().length <= 300000 && (newData.val().beginsWith('data:image/png;base64,') || newData.val().beginsWith('data:image/jpeg;base64,'))"
         },
+        "methods": {
+          "$mid": {
+            ".validate": "$mid.matches(/^m[1-5]$/) && newData.hasChildren(['type', 'order']) && (newData.hasChild('account') || newData.hasChild('qr')) && (newData.child('type').val() !== 'other' || newData.hasChild('name'))",
+            "type": {
+              ".validate": "newData.isString() && newData.val().matches(/^(bank|linepay|jkopay|other)$/)"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+            },
+            "account": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40 && (newData.parent().child('type').val() !== 'bank' || (newData.val().length <= 30 && newData.val().matches(/^[0-9][0-9 -]*$/)))"
+            },
+            "qr": {
+              ".validate": "newData.isString() && newData.val().length <= 300000 && (newData.val().beginsWith('data:image/png;base64,') || newData.val().beginsWith('data:image/jpeg;base64,'))"
+            },
+            "order": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
         "updatedAt": {
           ".validate": "newData.isNumber()"
         },
