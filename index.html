@@ -965,6 +965,7 @@ function settlement(os,g){
 function collectionReceiver(g,oid){
   return g&&(g.collectionReceiverUid||(g.collectors&&g.collectors[oid])||g.ownerUserId)||'';
 }
+function isCollectionPayer(g,o,oid){return !!(o&&o.userId&&o.userId===collectionReceiver(g,oid||o.id));}
 function hasAdjustment(g){var a=g&&g.adjustment;return !!(a&&(Number(a.shipping)>0||Number(a.discount)>0));}
 function financeChangePatch(gid,g,os,next,patch,force){
   if(!hasAdjustment(g))return Promise.resolve(patch);
@@ -1998,6 +1999,7 @@ function pageGroup(root,gid){
   function canPay(o){var receiver=o&&collectionReceiver(group,o.id),bill=o&&settlement(orders,group).orders[o.id];return !!(o&&!o.cancelled&&receiver&&receiver!==userId()&&bill&&bill.due>0&&window.LunchPay);}
   function minePaidStatus(o){
     var bill=settlement(orders,group).orders[o.id],p=minePaid[o.id];
+    if(isCollectionPayer(group,o))return 'ok';
     if(!bill||bill.due<=0)return 'none';
     var received=bill.lineDues.reduce(function(sum,n,i){return sum+(p&&p[i]===true?Number(n):0);},0);
     return received>=bill.due?'ok':received>0?'part':'none';
@@ -2039,7 +2041,7 @@ function pageGroup(root,gid){
     var mine=mineIds.map(function(k){var o=orders[k];if(o){o.id=k;}return o;}).filter(function(o){return o&&mayEditOrder(gid,o.id,o);});
     syncMinePaid(mine);
     $('#mine').hidden=!mine.length;
-    $('#mineL').innerHTML=mine.map(function(o){var received=minePaidStatus(o)==='ok';return '<div class="ob"><div class="order-sent-badge"><span class="order-sent-check" aria-hidden="true">'+I('check',16)+'</span><span>已成功送出</span>'+(received?'':'<small>尚不代表已付款</small>')+'</div><div class="oh"><span>'+esc(o.name)+orderDepartmentHtml(o.department)+'</span><span>'+money(orderTotal(o))+'</span></div>'+itemsHtml(o)+'<div class="actions">'+(canPay(o)?(received?'<button type="button" class="btn sm pay-open is-paid" disabled>已收款</button>':'<button type="button" class="btn sm primary pay-open" data-pay="'+esc(o.id)+'">付款</button>'):'')+'<button type="button" class="btn sm" data-edit="'+esc(o.id)+'"'+(dis?' disabled':'')+'>修改</button><button type="button" class="btn sm danger" data-cancel="'+esc(o.id)+'"'+((closed||menuBusy)?' disabled':'')+'>取消</button></div></div>';}).join('');
+    $('#mineL').innerHTML=mine.map(function(o){var self=isCollectionPayer(group,o),received=minePaidStatus(o)==='ok';return '<div class="ob"><div class="order-sent-badge"><span class="order-sent-check" aria-hidden="true">'+I('check',16)+'</span><span>已成功送出</span>'+(received?'':'<small>尚不代表已付款</small>')+'</div><div class="oh"><span>'+esc(o.name)+orderDepartmentHtml(o.department)+'</span><span>'+money(orderTotal(o))+'</span></div>'+itemsHtml(o)+'<div class="actions">'+(self?'<button type="button" class="btn sm pay-open is-paid" disabled>付款人</button>':canPay(o)?(received?'<button type="button" class="btn sm pay-open is-paid" disabled>已收款</button>':'<button type="button" class="btn sm primary pay-open" data-pay="'+esc(o.id)+'">付款</button>'):'')+'<button type="button" class="btn sm" data-edit="'+esc(o.id)+'"'+(dis?' disabled':'')+'>修改</button><button type="button" class="btn sm danger" data-cancel="'+esc(o.id)+'"'+((closed||menuBusy)?' disabled':'')+'>取消</button></div></div>';}).join('');
     $('#allN').textContent=peopleCount(orders);
     $('#allL').innerHTML=live.length?live.map(function(o){return '<div class="ob"><div class="oh"><span>'+esc(o.name)+orderDepartmentHtml(o.department)+'</span><span>'+money(orderTotal(o))+'</span></div>'+itemsHtml(o)+'</div>';}).join(''):'<p class="muted">還沒有人點餐</p>';
   }
@@ -2367,7 +2369,7 @@ function pageAdmin(root,gid,q){
     $('#body').addEventListener('input',summaryInput);
     $('#body').addEventListener('change',summaryInput);
   }
-  function isPaid(oid,i){var p=paid[oid];return !!(p&&p[i]);}
+  function isPaid(oid,i){var p=paid[oid];return isCollectionPayer(group,orders[oid],oid)||!!(p&&p[i]);}
   function lines(o){return arr(o.items);}
   function compactShippingHtml(){
     var stats=freeShippingStats(group,orders);
@@ -2435,13 +2437,13 @@ function pageAdmin(root,gid,q){
   }
   function markAllPaid(){
     if(bulkBusy||!adminMounted()||!allowed())return;
-    var ids=liveOrders(orders).map(function(o){return o.id;});if(!ids.length)return;
+    var ids=liveOrders(orders).filter(function(o){return !isCollectionPayer(group,o);}).map(function(o){return o.id;});if(!ids.length)return;
     bulkBusy=true;
     ask({title:'將本團全部標記為已付清？',body:'會將畫面上 '+ids.length+' 筆有效訂單標記為已收款，保留這團原本的收款設定。',okText:'全已付清',cancelText:'先不要'}).then(function(ok){
       if(!ok||!adminMounted()||!allowed())return;
       return Promise.all([DB.get('groups/'+gid),DB.get('orders/'+gid)]).then(function(v){
         if(!adminMounted()||!v[0]||v[0].deleted)throw new Error('團購已不存在');
-        var patch={};ids.forEach(function(id){var o=v[1]&&v[1][id];if(!o||o.cancelled)return;lines(o).forEach(function(it,i){patch[id+'/'+i]=true;});});
+        var patch={};ids.forEach(function(id){var o=v[1]&&v[1][id];if(!o||o.cancelled||isCollectionPayer(v[0],o,id))return;lines(o).forEach(function(it,i){patch[id+'/'+i]=true;});});
         if(Object.keys(patch).length)return DB.update('paid/'+gid,patch).then(function(){toast('已全部標記為付清');});
       });
     }).catch(fail).finally(function(){bulkBusy=false;if(adminMounted())draw();});
@@ -2455,19 +2457,19 @@ function pageAdmin(root,gid,q){
       '<div class="nums collection-totals"><div class="num"><span>應收</span><b>'+money(total)+'</b></div>'+
       '<div class="num ok"><span>已收</span><b>'+money(got2)+'</b></div>'+
       '<div class="num bad"><span>未收</span><b>'+money(total-got2)+'</b></div>'+receiverHtml()+'</div>';
-    h+='<div class="collection-toolbar">'+(live.length?'<button type="button" class="btn primary" data-paid-all'+(bulkBusy?' disabled':'')+'>全已付清</button>':'')+'<div class="collection-roster-shortcut"><button type="button" class="text-button" data-go-people>設定參加名單</button></div></div>';
+    h+='<div class="collection-toolbar">'+(live.length?'<button type="button" class="btn primary" data-paid-all'+(bulkBusy||!live.some(function(o){return !isCollectionPayer(group,o);})?' disabled':'')+'>全已付清</button>':'')+'<div class="collection-roster-shortcut"><button type="button" class="text-button" data-go-people>設定參加名單</button></div></div>';
     if(!live.length)return h+emptyBox('還沒有人點餐。');
     // 2026-11-18 收錢改成卡片：一人一張（頭貼＋名字＋應付｜品項｜收款＋刪除），細線；有運費或折扣才顯示算式。品項不能逐項打勾（使用者要求），只能整張切換；未收款淺灰底、已收款漸層底。
     return h+'<div class="paycards">'+live.map(function(o){
       var receipt=calc.orders[o.id]||{base:0,shipping:0,discount:0,due:0,lineDues:[]};var ls=lines(o),np=ls.filter(function(it,i){return isPaid(o.id,i);}).length;
-      var st=np===0?'none':(np===ls.length?'ok':'part'),stT=st==='ok'?'已收款':(st==='part'?'部分':'未收款');
+      var st=np===0?'none':(np===ls.length?'ok':'part'),stT=isCollectionPayer(group,o)?'付款人':st==='ok'?'已收款':(st==='part'?'部分':'未收款');
       var extra=receipt.shipping||receipt.discount?'<p class="pay-calc">原價 '+money(receipt.base)+(receipt.shipping?'＋運費 '+money(receipt.shipping):'')+(receipt.discount?'－折扣 '+money(receipt.discount):'')+'</p>':'';
       var avatar=memberAvSlot(o.userId,o.name,'pay-av');
       if(adminUser()&&o.userId&&ls.length&&window.LunchOrderTransfer){
         avatar='<button type="button" class="pay-transfer" data-order-transfer="'+esc(o.id)+'" aria-haspopup="dialog" aria-label="轉讓 '+esc(o.name)+' 的訂單" title="轉讓訂單">'+avatar+'</button>';
       }
       return '<article class="pay-card is-'+st+'"><div class="pc-head">'+avatar+'<span class="pc-name">'+esc(o.name)+orderDepartmentHtml(o.department)+'</span><span class="pc-due">'+money(receipt.due)+'</span></div><div class="pay-items'+(ls.length===1?' is-one':'')+'">'+ls.map(function(it,i){
-        return '<div class="pay-line"><span class="pay-t">'+esc(lineLabel(it))+' <span class="pay-q">×'+it.qty+'</span>'+(it.note?'<span class="pay-note">備註：'+esc(it.note)+'</span>':'')+'</span><span class="pay-lm">'+money(receipt.lineDues[i]||0)+'</span></div>';}).join('')+extra+'</div><div class="pc-foot"><button type="button" class="pay-pill is-'+st+'" data-all="'+esc(o.id)+'" aria-label="'+esc(o.name)+'：'+stT+'，點一下整個人切換已收／未收">'+(st==='ok'?I('check',13):'')+stT+'</button><span class="pc-actions">'+(adminUser()?'<button type="button" class="btn sm pay-edit" data-admin-edit="'+esc(o.id)+'" aria-haspopup="dialog" aria-label="修改 '+esc(o.name)+' 的訂單">修改</button>':'')+'<button type="button" class="pay-trash" data-del="'+esc(o.id)+'" aria-label="刪除 '+esc(o.name)+' 的訂單" title="刪除這筆訂單">'+I('trash',16)+'</button></span></div></article>';
+        return '<div class="pay-line"><span class="pay-t">'+esc(lineLabel(it))+' <span class="pay-q">×'+it.qty+'</span>'+(it.note?'<span class="pay-note">備註：'+esc(it.note)+'</span>':'')+'</span><span class="pay-lm">'+money(receipt.lineDues[i]||0)+'</span></div>';}).join('')+extra+'</div><div class="pc-foot"><button type="button" class="pay-pill is-'+st+'" data-all="'+esc(o.id)+'"'+(isCollectionPayer(group,o)?' disabled':'')+' aria-label="'+esc(o.name)+'：'+stT+(isCollectionPayer(group,o)?'，不需付款給自己':'，點一下整個人切換已收／未收')+'">'+(st==='ok'?I('check',13):'')+stT+'</button><span class="pc-actions">'+(adminUser()?'<button type="button" class="btn sm pay-edit" data-admin-edit="'+esc(o.id)+'" aria-haspopup="dialog" aria-label="修改 '+esc(o.name)+' 的訂單">修改</button>':'')+'<button type="button" class="pay-trash" data-del="'+esc(o.id)+'" aria-label="刪除 '+esc(o.name)+' 的訂單" title="刪除這筆訂單">'+I('trash',16)+'</button></span></div></article>';
     }).join('')+'</div>';
   }
   function aggregate(){
@@ -2705,7 +2707,7 @@ function pageAdmin(root,gid,q){
     }
     if(e.target.closest('[data-paid-all]')){markAllPaid();return;}
     var all=e.target.closest('[data-all]');
-    if(all){var id=all.getAttribute('data-all'),o=orders[id],ls=arr(o.items),allPaid=ls.every(function(it,i){return isPaid(id,i);}),obj={};ls.forEach(function(it,i){obj[i]=!allPaid;});DB.update('paid/'+gid+'/'+id,obj).catch(fail);return;}
+    if(all){var id=all.getAttribute('data-all'),o=orders[id];if(!o||isCollectionPayer(group,o,id))return;var ls=arr(o.items),allPaid=ls.every(function(it,i){return isPaid(id,i);}),obj={};ls.forEach(function(it,i){obj[i]=!allPaid;});DB.update('paid/'+gid+'/'+id,obj).catch(fail);return;}
     var del=e.target.closest('[data-del]');
     if(del){
       var did=del.getAttribute('data-del'),dn=orders[did]?orders[did].name:'';
@@ -2835,7 +2837,7 @@ function route(){
   }catch(e){app.innerHTML='<div class="page">'+emptyBox('頁面暫時無法開啟，請重新整理。','<br><a class="btn primary" href="#/">回首頁</a>')+'</div>';}
 }
 window.LunchShopContact.bindActions(app,copyText,toast);
-window.LunchApp={homeHero:homeHero,homeTabs:homeTabs,arr:arr,optionGroupKey:optionGroupKey,lineUnit:lineUnit,lineOpts:lineOpts,isSoldOut:isSoldOut,money:money,ask:ask,keepSharedLines:keepSharedLines,memberAvSlot:memberAvSlot,collectionReceiver:collectionReceiver,firebaseConfig:FIREBASE_CONFIG,initFirebase:FbDB.init,firebaseReady:FbDB.init,setRouteGuard:function(fn){routeGuard=fn;},DB:DB,LS:LS,K:K,parseMenu:parseMenu,menuOf:menuOf,settlement:settlement,orderTotal:orderTotal,lineTotal:lineTotal,lineLabel:lineLabel,liveOrders:liveOrders,peopleCount:peopleCount,groupClosed:groupClosed,now:now,esc:esc,toast:toast,dismissInfoToast:dismissInfoToast,fail:fail,shareUrl:shareUrl,parseHash:parseHash,getUser:function(){return currentUser;},setUser:function(user){currentUser=user||null;window.dispatchEvent(new CustomEvent('lunch:userchange',{detail:currentUser}));route();},registerRoute:function(name,handler){extraRoutes[name]=handler;},route:route};
+window.LunchApp={homeHero:homeHero,homeTabs:homeTabs,arr:arr,optionGroupKey:optionGroupKey,lineUnit:lineUnit,lineOpts:lineOpts,isSoldOut:isSoldOut,money:money,ask:ask,keepSharedLines:keepSharedLines,memberAvSlot:memberAvSlot,collectionReceiver:collectionReceiver,isCollectionPayer:isCollectionPayer,firebaseConfig:FIREBASE_CONFIG,initFirebase:FbDB.init,firebaseReady:FbDB.init,setRouteGuard:function(fn){routeGuard=fn;},DB:DB,LS:LS,K:K,parseMenu:parseMenu,menuOf:menuOf,settlement:settlement,orderTotal:orderTotal,lineTotal:lineTotal,lineLabel:lineLabel,liveOrders:liveOrders,peopleCount:peopleCount,groupClosed:groupClosed,now:now,esc:esc,toast:toast,dismissInfoToast:dismissInfoToast,fail:fail,shareUrl:shareUrl,parseHash:parseHash,getUser:function(){return currentUser;},setUser:function(user){currentUser=user||null;window.dispatchEvent(new CustomEvent('lunch:userchange',{detail:currentUser}));route();},registerRoute:function(name,handler){extraRoutes[name]=handler;},route:route};
 window.addEventListener('hashchange',route);
 window.__lunch={parseMenu:parseMenu,menuOf:menuOf,legacyMenuText:legacyMenuText,demo23Text:demo23Text,DEMO_MENU:DEMO_MENU,DEMO_TEA_TEXT:DEMO_TEA_TEXT};
 if(!FIREBASE_CONFIG)ensureSeed();
@@ -2860,7 +2862,7 @@ if(!window.LUNCH_DEFER_BOOT&&parseHash().parts[0]!=='my-groups')route();
 <script src="my-groups.js?v=20261125card1"></script>
 <script src="kaomoji.js?v=20261128noperiod1"></script>
 <script src="pwa.js?v=20261126release1"></script>
-<script src="members.js?v=20261129noline2"></script>
+<script src="members.js?v=20261201selfpayer1"></script>
 <script src="mobile-nav.js?v=20261124mygroups1"></script>
 <script src="ui-proportions.js?v=20261128link1"></script>
 </body>

@@ -522,8 +522,9 @@
             '<p class="member-fine">收款及分攤金額請向團主確認。</p><div class="member-order-actions"><button type="button" class="btn sm member-pay" data-cancel-row="'+index+'">刪除訂單（截止前）</button></div>'+'</article>';
         }
         var bill = row.bill;
-        var state = row.pending === 0 ? '已收齊' : row.received > 0 ? '部分收款' : '待付款';
-        var payButton = bill.due > 0 && row.pending <= 0 ? '<button type="button" class="btn sm member-pay is-paid" disabled>已收款</button>' : canPayRow(row) ? '<button type="button" class="btn sm primary member-pay" data-pay-row="'+index+'">付款</button>' : '';
+        var self=A.isCollectionPayer(row.group,order,row.oid);
+        var state = self ? '付款人' : row.pending === 0 ? '已收齊' : row.received > 0 ? '部分收款' : '待付款';
+        var payButton = self ? '<button type="button" class="btn sm member-pay is-paid" disabled>付款人</button>' : bill.due > 0 && row.pending <= 0 ? '<button type="button" class="btn sm member-pay is-paid" disabled>已收款</button>' : canPayRow(row) ? '<button type="button" class="btn sm primary member-pay" data-pay-row="'+index+'">付款</button>' : '';
         var groupLink = '<a class="member-group-link" href="#/g/'+esc(row.gid)+'" aria-label="查看團購" title="查看團購">'+
           '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l8-8M4 4h8v8"/></svg></a>';
         var charges = '餐點原價 '+money(bill.base);
@@ -594,7 +595,7 @@
           if (!bill) throw new Error('SETTLEMENT_MISSING');
           return A.DB.get('paid/'+gid+'/'+oid).then(function(paid){
             if(!isCurrent())return null;
-            var received=bill.lineDues.reduce(function(sum,n,i){return sum+(paid&&paid[i]?Number(n):0);},0);
+            var received=A.isCollectionPayer(group,order,oid)?bill.due:bill.lineDues.reduce(function(sum,n,i){return sum+(paid&&paid[i]?Number(n):0);},0);
             return {gid:gid,oid:oid,order:order,group:group,bill:bill,received:received,pending:bill.due-received};
           });
         })).then(function(rows){return rows.filter(Boolean);});
@@ -605,7 +606,7 @@
       function applyReceipt(row){
         if(!row.group||!row.bill||!Object.prototype.hasOwnProperty.call(paidValues,row.oid))return;
         var p=paidValues[row.oid];
-        row.received=row.bill.lineDues.reduce(function(sum,n,i){return sum+(p&&p[i]===true?Number(n):0);},0);
+        row.received=A.isCollectionPayer(row.group,row.order,row.oid)?row.bill.due:row.bill.lineDues.reduce(function(sum,n,i){return sum+(p&&p[i]===true?Number(n):0);},0);
         row.pending=row.bill.due-row.received;
         if(paymentGroup===gid&&paymentOrder===row.oid&&row.pending<=0)closePayment(gid);
       }
@@ -679,7 +680,7 @@
     root.innerHTML=shell('會員收款統計','<p role="status">正在核對團主權限…</p>',null,back);
     A.DB.get('groups/'+gid).then(function(g) { if (!g || g.ownerUserId !== verified.uid && !verified.admin) throw new Error('OWNER'); return Promise.all([Promise.resolve(g), A.DB.get('orders/'+gid), A.DB.get('paid/'+gid)]); }).then(function(v) {
       if (!alive) return; var g=v[0],orders=v[1] || {},paid=v[2] || {},members={},sum=0,received=0,settled=typeof A.settlement === 'function' ? A.settlement(orders,g) : null;
-      Object.keys(orders).forEach(function(id) { var o=orders[id]; if (!o || o.cancelled) return; var key=o.userId || 'legacy:'+id; if(!members[key])members[key]={name:o.name || '未填名字',uid:o.userId,amount:0,received:0,count:0}; var m=members[key]; m.count++; Object.values(o.items || {}).forEach(function(it,i) { var bill=settled && settled.orders && settled.orders[id]; var n = bill && bill.lineDues && bill.lineDues[i] != null ? Number(bill.lineDues[i]) : (typeof A.lineTotal === 'function' ? A.lineTotal(it) : Number(it.price || 0)*Number(it.qty || 0)); m.amount+=n;sum+=n;if(paid[id] && paid[id][i]) {m.received+=n;received+=n;} }); });
+      Object.keys(orders).forEach(function(id) { var o=orders[id]; if (!o || o.cancelled) return; var key=o.userId || 'legacy:'+id; if(!members[key])members[key]={name:o.name || '未填名字',uid:o.userId,amount:0,received:0,count:0}; var m=members[key]; m.count++; Object.values(o.items || {}).forEach(function(it,i) { var bill=settled && settled.orders && settled.orders[id]; var n = bill && bill.lineDues && bill.lineDues[i] != null ? Number(bill.lineDues[i]) : (typeof A.lineTotal === 'function' ? A.lineTotal(it) : Number(it.price || 0)*Number(it.qty || 0)); m.amount+=n;sum+=n;if(A.isCollectionPayer(g,o,id)||(paid[id] && paid[id][i])) {m.received+=n;received+=n;} }); });
       root.innerHTML=shell('會員收款統計','<div class="member-toolbar"><span>'+esc(g.title)+'</span></div><div class="member-metrics"><div><span>應收</span><b>'+money(sum)+'</b></div><div><span>已收</span><b>'+money(received)+'</b></div><div><span>待收</span><b>'+money(sum-received)+'</b></div></div><div class="member-table-wrap"><table class="member-table"><thead><tr><th>會員 / 訂購人</th><th>訂單數</th><th>應收</th><th>已收</th><th>待收</th></tr></thead><tbody>'+Object.keys(members).map(function(k) { var m=members[k]; return '<tr><td>'+esc(m.name)+'<small>'+(m.uid ? '會員訂單' : '舊版匿名訂單 · 未認領')+'</small></td><td>'+m.count+'</td><td>'+money(m.amount)+'</td><td>'+money(m.received)+'</td><td>'+money(m.amount-m.received)+'</td></tr>'; }).join('')+'</tbody></table></div><p class="member-fine">依專屬會員識別彙整；同名帳號不會合併。收款狀態請於團購管理更新。</p>',null,back);
     }).catch(function(e) { if(alive) root.innerHTML=shell('無法開啟收款統計','<div class="member-notice">'+(e.message === 'OWNER' ? '僅此團已驗證的團主可以查看。舊團不會自動由同名帳號接管。' : esc(errorText(e)))+'</div>',null,back); });
     return function(){alive=false;};
