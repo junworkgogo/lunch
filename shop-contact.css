@@ -65,8 +65,8 @@
   margin-bottom: 5px;
 }
 .shop-card-category .shop-category-label { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
-.shop-business-state { padding: 2px 8px; border-radius: 99px; background: var(--ok-bg); color: var(--ok-ink); font-size: 11px; }
-.shop-business-state[data-state="resting"], .shop-business-state[data-state="paused"] { background: var(--bad-bg); color: var(--bad-ink); }
+.shop-business-state { padding: 2px 8px; border-radius: 99px; background: #fff0df; color: #874616; font-size: 11px; }
+.shop-business-state[data-state="resting"], .shop-business-state[data-state="paused"] { background: #f0f0f0; color: #565656; }
 .shop-availability-warning { margin: 8px 0; color: var(--err); }
 .shop-delivery-info { margin: 8px 0; }
 .shop-delivery-note { white-space: pre-wrap; overflow-wrap: anywhere; }
