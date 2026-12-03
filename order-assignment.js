@@ -144,6 +144,32 @@
       var items = Object.values(order.items).map(function (item) {
         return A.lineLabel(item) + ' × ' + item.qty + (item.note ? '（備註 ' + item.note + '）' : '');
       }).join('、');
+      // 2026-12-03 健檢 C-08：對方在這團已有訂單時，先問要合併成一張還是仍分開兩張
+      var allOrders = (await A.DB.get('orders/' + options.gid)) || {};
+      if (!options.active()) return;
+      var existing = Object.keys(allOrders).filter(function (id) {
+        var o = allOrders[id];
+        return id !== options.oid && o && !o.cancelled && o.userId === recipient && A.arr(o.items).length;
+      }).sort(function (a, b) { return (allOrders[a].createdAt || 0) - (allOrders[b].createdAt || 0); });
+      if (existing.length) {
+        var held = existing.reduce(function (s, id) { return s + A.orderTotal(allOrders[id]); }, 0);
+        var pick = await A.ask({
+          title: profile.name + ' 在這團已經有' + (existing.length > 1 ? ' ' + existing.length + ' ' : '一') + '張訂單（' + A.money(held) + '）。',
+          body: '要把轉來的 ' + items + ' 合併進他原本' + (existing.length > 1 ? '最早' : '') + '那張，還是仍分開成兩張？合併後他只會有一張，已收的錢會一起算。',
+          okText: '合併成一張',
+          altText: '仍分開兩張',
+          cancelText: '取消'
+        });
+        if (pick === false || !options.active()) return;
+        if (pick === true) {
+          var result = await A.mergeOrdersInto(options.gid, options.oid, existing[0], JSON.stringify([order.userId, order.updatedAt, order.items]));
+          if (result && options.active()) A.toast('已把訂單合併給 ' + profile.name + '，他現在是一張 ' + A.money(result.total) + '。');
+          return;
+        }
+        await A.DB.transferOrder(options.gid, options.oid, order, recipient, profile);
+        if (options.active()) A.toast('已將訂單轉給 ' + profile.name + '（分開兩張）。');
+        return;
+      }
       var ok = await A.ask({
         title: '確認轉讓這筆訂單？',
         body: '原訂購人 ' + displayName(order) + ' → 新訂購人 ' + displayName(profile) + '。餐點為 ' + items +

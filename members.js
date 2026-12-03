@@ -146,14 +146,15 @@
       '<p>'+esc(u.department || '尚未設定部門')+'</p><span class="member-verified">'+(u.demo ? '本機示範會員，不是真實登入' : (u.roleOwner ? '✓ 最高管理者' : u.admin ? '✓ 管理者' : '✓ 帳號已驗證'))+'</span><hr class="member-sep" aria-hidden="true">'+
       '<p class="member-fine">'+esc(auth && auth.currentUser && auth.currentUser.email || '')+'</p><hr class="member-sep" aria-hidden="true">'+
       '<div class="actions"><button class="btn" type="button" data-logout>登出</button></div></section>'+
-      '<dialog class="profile-dialog" aria-labelledby="profileTitle"><button type="button" class="profile-close" data-profile-close aria-label="關閉">×</button><form class="member-editor" data-profile id="profileEdit"><h2 id="profileTitle">修改頭貼與姓名</h2><div class="profile-draft" data-draft-avatar>'+avatar(u,'member-avatar-large')+'</div>'+
+      '<dialog class="profile-dialog" aria-labelledby="profileTitle"><button type="button" class="profile-close" data-profile-close aria-label="關閉">×</button><form class="member-editor" data-profile id="profileEdit" novalidate><h2 id="profileTitle">'+(firstSetup?'歡迎！先完成你的資料':'修改頭貼與姓名')+'</h2>'+(firstSetup?'<p class="member-muted profile-first-lead">填好姓名和部門就可以開始點餐</p>':'')+'<div class="profile-body" data-profile-body><div class="profile-draft" data-draft-avatar>'+avatar(u,'member-avatar-large')+'</div>'+
       '<label class="member-upload-label" for="avatarUpload">上傳自己的頭貼</label><input id="avatarUpload" type="file" accept="image/*" data-avatar-upload><p class="member-muted" data-avatar-status>選擇照片後先預覽，儲存才會更換</p>'+ '<fieldset class="member-avatars" data-avatar-choices><legend>或選內建頭貼</legend>'+
       avatars.map(function(a,i){return '<label><input type="radio" name="avatar" value="'+i+'" '+(!u.avatarImage&&Number(u.avatar || 0)===i ? 'checked' : '')+'><span class="member-avatar tone-'+i+'" aria-label="'+esc(departments[i] || ('頭貼 '+(i+1)))+'頭貼" title="'+esc(departments[i] || '')+'">'+a+'</span></label>';}).join('')+
       (ownSrc?'<label><input type="radio" name="avatar" value="own"><span class="member-avatar member-avatar-photo" aria-label="我的專屬頭貼" title="我的專屬頭貼"><img src="'+esc(ownSrc)+'" alt=""></span></label>':'')+
-      '</fieldset><label>顯示姓名<input name="displayName" required maxlength="30" autocomplete="name" value="'+A.esc(u.name,true)+'"></label>'+
-      '<label>部門'+departmentInput(u.department)+'</label>'+(firstSetup?'<p class="member-muted">請先確認姓名與部門，再開始點餐。</p>':'')+
-      '<p class="member-muted member-unsaved" data-unsaved hidden>上方為預覽，尚未儲存</p>'+
-      '<button class="btn primary" type="submit">儲存修改</button>'+messageBox()+'</form></dialog>'+
+      '</fieldset><label>顯示姓名'+(firstSetup?'<em class="req-tag">必填</em>':'')+'<input name="displayName" required maxlength="30" autocomplete="name" value="'+A.esc(u.name,true)+'"></label>'+
+      '<label>部門'+(firstSetup?'<em class="req-tag">必填</em>':'')+departmentInput(u.department)+'</label>'+
+      '<p class="member-muted member-unsaved" data-unsaved hidden>上方為預覽，尚未儲存</p></div>'+
+      // 2026-12-03 健檢 A-01：按鈕與錯誤訊息放在視窗底部固定列，上面的欄位區自己捲動
+      '<div class="profile-foot">'+messageBox()+'<button class="btn primary" type="submit">儲存修改</button></div></form></dialog>'+
       // 2026-11-18 收款資料：當負責人時，參加的人按「付款」會看到（pay.js）
       // 2026-11-29 改成多筆付款方式（銀行、其他，每筆可附 QR Code；既有街口資料保留；LINE Pay 已移除），最多 5 種
       '<form class="member-editor member-payinfo pm-v2" data-payinfo novalidate><h2>收款資料</h2>'+
@@ -173,11 +174,18 @@
       '<button type="button" class="btn pm-add" data-pm-add hidden>＋ 新增付款方式</button>'+
       '<p class="payinfo-status" data-pay-status role="status" aria-live="polite" hidden></p></form></div>');
     var form = root.querySelector('[data-profile]');
-    root.querySelector('[data-logout]').onclick = function() { if(demo()){verified=null;A.setUser(null);go('#/members/login');}else auth.signOut().catch(function(e){notify(root,errorText(e));}); };
+    root.querySelector('[data-logout]').onclick = function() { A.ask({title:'確定要登出嗎？',okText:'登出',cancelText:'取消'}).then(function(ok){ if(ok!==true)return; doLogout(); }); };
+    function doLogout() { if(demo()){verified=null;A.setUser(null);go('#/members/login');}else auth.signOut().catch(function(e){notify(root,errorText(e));}); };
     var dialog=root.querySelector('.profile-dialog');
     dialog.addEventListener('close',function(){imageJob++;imageBusy=false;form.querySelector('button[type="submit"]').disabled=savingProfile;form.querySelector('[data-avatar-status]').textContent='選擇照片後先預覽，儲存才會更換';form.reset();avatarImage=u.avatarImage||'';form.querySelector('[data-avatar-upload]').value='';form.querySelector('[data-unsaved]').hidden=true;form.querySelector('[data-draft-avatar]').innerHTML=avatar(u,'member-avatar-large');});
-    root.querySelector('[data-profile-close]').onclick=function(){dialog.close();};
-    dialog.addEventListener('click',function(e){if(e.target===dialog){var r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}});
+    // 2026-12-03 健檢 A-04：第一次登入還沒存資料時，× 、Esc、點外面都不關視窗，改提示「要先完成資料才能使用」
+    function tryClose(){if(firstSetup){showFootMsg('要先完成資料才能使用');return;}dialog.close();}
+    root.querySelector('[data-profile-close]').onclick=tryClose;
+    dialog.addEventListener('cancel',function(e){if(firstSetup){e.preventDefault();showFootMsg('要先完成資料才能使用');}});
+    dialog.addEventListener('click',function(e){if(e.target===dialog){var r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)tryClose();}});
+    function showFootMsg(t){var el=form.querySelector('[data-member-status]');if(el){el.textContent=t;el.hidden=!t;}}
+    function profileErr(el,msg){if(A.fieldErr)A.fieldErr(el,msg,el.closest('label')||el);else notify(root,msg);}
+    function profileClear(el){if(A.clearFieldErr)A.clearFieldErr(el);}
     function openProfile(focusName){dialog.showModal();form.scrollTop=0;if(focusName){form.elements.displayName.focus();form.elements.displayName.select();}}
     root.querySelector('[data-edit-avatar]').onclick=function(){openProfile(false);};
     root.querySelector('[data-edit-name]').onclick=function(){openProfile(true);};
@@ -214,14 +222,20 @@
         }
         avatarImage='';status.textContent='已選內建頭貼，儲存後移除舊照片';previewChanges();});
     });
-    form.elements.displayName.addEventListener('input',previewChanges);
-    form.elements.department.addEventListener('input',previewChanges);
+    form.elements.displayName.addEventListener('input',function(){profileClear(form.elements.displayName);previewChanges();});
+    form.elements.department.addEventListener('input',function(){profileClear(form.elements.department);previewChanges();});
     form.onsubmit = function(e) {
       e.preventDefault();
       var submit=form.querySelector('button[type="submit"]');
-      if(savingProfile||imageBusy||!form.reportValidity())return;
-      var identity=window.LunchIdentity.fields(form.elements.displayName.value,form.elements.department.value);
-      if(!identity){notify(root,'請填寫姓名與部門，並確認沒有換行或控制字元。');return;}
+      if(savingProfile||imageBusy)return;
+      // 2026-12-03 健檢 A-01：錯誤顯示在出錯欄位正下方並標紅，自動捲到第一個錯誤
+      var nameEl=form.elements.displayName,deptEl=form.elements.department,firstBad=null;
+      showFootMsg('');profileClear(nameEl);profileClear(deptEl);
+      var identity=window.LunchIdentity.fields(nameEl.value,deptEl.value);
+      if(!nameEl.value.trim()){profileErr(nameEl,'請填寫姓名');firstBad=nameEl;}
+      if(!deptEl.value.trim()){profileErr(deptEl,'請填寫部門');firstBad=firstBad||deptEl;}
+      if(!firstBad&&!identity){profileErr(nameEl,'姓名和部門不能換行，也不能有特殊控制字元');firstBad=nameEl;}
+      if(firstBad){var lb=firstBad.closest('label')||firstBad;if(lb.scrollIntoView)lb.scrollIntoView({block:'center'});firstBad.focus({preventScroll:true});return;}
       var selected=form.querySelector('input[name="avatar"]:checked');
       if(!selected&&!avatarImage){notify(root,'請選一個內建頭貼，或上傳自己的照片。');return;}
       var own=!!selected&&selected.value==='own';
@@ -232,15 +246,15 @@
       var saving=u.demo?A.DB.update('members/'+u.uid,p):window.LunchIdentity.save(A.DB,u.uid,p,u);
       saving.then(function(){
         if(!verified||verified.uid!==u.uid)return;
-        Object.assign(verified,p,{needsProfile:false});
+        Object.assign(verified,p,{needsProfile:false});var wasFirst=firstSetup;firstSetup=false;
         A.setUser(verified);
         // 關視窗會 form.reset()，先把「預設勾選」改成剛存的那個，下次打開才不會勾回舊的
         form.querySelectorAll('input[name="avatar"]').forEach(function(r){r.defaultChecked=r===selected;});
         if(dialog.open)dialog.close();A.toast('頭貼與姓名已更新');
-        if(firstSetup){var next=pendingNext;pendingNext='';go(next||'#/');}
+        if(wasFirst){var next=pendingNext;pendingNext='';go(next||'#/');}
       }).catch(function(er){
         if(!form.isConnected)return;
-        if(er&&er.code==='member/name-taken'){notify(root,er.message);form.elements.displayName.focus();}
+        if(er&&er.code==='member/name-taken'){profileErr(form.elements.displayName,er.message);var l2=form.elements.displayName.closest('label');if(l2&&l2.scrollIntoView)l2.scrollIntoView({block:'center'});form.elements.displayName.focus({preventScroll:true});}
         else if(er&&er.code==='member/identity-registry-updating'){notify(root,er.message);}
         else if(/permission[_-]denied/i.test(String(er&&er.code||'')))notify(root,'無法儲存會員資料。請重新整理確認目前資料再試。');
         else notify(root,errorText(er));
@@ -257,6 +271,10 @@
     var busy=false,ready=false,list=[],editing=null,draftQr='',qrJob=0,qrBusy=false;
     var ICON={bank:'<path d="M4 9.5 12 5l8 4.5M5.5 10v7m4.3-7v7m4.4-7v7m4.3-7v7M4 19h16"/>',other:'<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18"/>'};
     function say(t,bad){status.textContent=t;status.classList.toggle('is-bad',!!bad);status.hidden=!t;if(t&&status.scrollIntoView)status.scrollIntoView({block:'nearest'});}
+    // 2026-12-03 健檢 A-09／A-10：欄位錯誤顯示在欄位正下方、框標紅；改內容、取消、重開都會清掉
+    function pmFields(){return [f.elements.pmName,f.elements.pmAccount,f.querySelector('.pm-qr-field'),f.querySelector('.pm-types')];}
+    function clearPmErr(){pmFields().forEach(function(x){if(!x)return;if(A.clearFieldErr)A.clearFieldErr(x);});}
+    function pmErr(el,msg){var after=el.closest&&el.closest('label')||el;if(A.fieldErr){A.fieldErr(el,msg,after);}else say(msg,true);if(after.scrollIntoView)after.scrollIntoView({block:'center'});if(el.focus&&el.tagName==='INPUT')el.focus({preventScroll:true});}
     if(!LP||!LP.pack){say('收款功能沒有載入，請重新整理頁面。',true);listEl.innerHTML='';return;}
     function summary(m){
       var parts=[];if(m.type==='bank'&&m.name)parts.push(m.name);if(m.account)parts.push(m.account);if(m.qr)parts.push('有 QR Code');
@@ -283,7 +301,7 @@
       var t=(f.querySelector('input[name="pmType"]:checked')||{}).value||'bank',nameWrap=f.querySelector('[data-pm-name-wrap]'),acct=f.elements.pmAccount;
       nameWrap.hidden=!(t==='bank'||t==='other');
       f.querySelector('[data-pm-name-label]').textContent=t==='bank'?'銀行（代碼和名稱）':'名稱';
-      f.elements.pmName.placeholder=t==='bank'?'例如：822 中國信託':'例如：全支付';
+      f.elements.pmName.placeholder=t==='bank'?'例：812 台新銀行':'例如：全支付';
       f.querySelector('[data-pm-acct-label]').textContent=t==='bank'?'帳號':'帳號或 ID（選填）';
       acct.placeholder=t==='bank'?'例如：1234-5678-9012':'不填就只顯示 QR Code';
       acct.inputMode=t==='bank'?'numeric':'text';
@@ -302,12 +320,12 @@
       var t=m?m.type:'bank';
       f.querySelectorAll('input[name="pmType"]').forEach(function(r){r.checked=r.value===t;});
       f.elements.pmName.value=m?m.name:'';f.elements.pmAccount.value=m?m.account:'';
-      setQr(m?m.qr:'');typeChanged();say('');
+      setQr(m?m.qr:'');typeChanged();say('');clearPmErr();
       editor.hidden=false;draw();
       var first=f.querySelector('input[name="pmType"]:checked');if(first)first.focus();
       if(editor.scrollIntoView)editor.scrollIntoView({block:'nearest'});
     }
-    function closeEditor(){var back=editing;editing=null;qrJob++;qrBusy=false;editor.hidden=true;draw();var b=back&&listEl.querySelector('[data-pm-edit="'+back+'"]');(b||addBtn).focus&&(b||addBtn).focus();}
+    function closeEditor(){clearPmErr();say('');var back=editing;editing=null;qrJob++;qrBusy=false;editor.hidden=true;draw();var b=back&&listEl.querySelector('[data-pm-edit="'+back+'"]');(b||addBtn).focus&&(b||addBtn).focus();}
     function save(next,ok){
       busy=true;draw();say('儲存中…');
       var payload={updatedAt:A.now()},packed=LP.pack(next);if(Object.keys(packed).length)payload.methods=packed;
@@ -325,12 +343,19 @@
       if(ed){openEditor(list.filter(function(m){return m.id===ed.getAttribute('data-pm-edit');})[0]);return;}
       if(del){
         var m=list.filter(function(x){return x.id===del.getAttribute('data-pm-del');})[0];if(!m)return;
-        if(!window.confirm('要刪除「'+LP.title(m)+'」這個付款方式嗎？'))return;
-        save(list.filter(function(x){return x!==m;}),'已刪除「'+LP.title(m)+'」。');
+        // 2026-12-03 健檢 A-15：用網站自己的確認視窗，寫清楚是哪一筆（銀行＋帳號末四碼）
+        var d=LP.digits(m.account||''),last4=d?d.slice(-4):'',label=m.type==='bank'?'銀行轉帳｜'+(m.name||'')+(last4?'・帳號末四碼 '+last4:(m.qr?'（QR）':'')):(m.type==='other'?LP.title(m)+'｜':LP.title(m)+'｜')+(last4?'末四碼 '+last4:'（QR）');
+        if(m.type!=='bank'&&!last4&&!m.qr)label=LP.title(m);
+        A.ask({title:'刪除「'+label+'」？',body:'刪除後同事付款時就看不到這個方式。',okText:'刪除',danger:true}).then(function(ok){
+          if(ok!==true||busy||!f.isConnected)return;
+          save(list.filter(function(x){return x!==m;}),'已刪除「'+LP.title(m)+'」。');
+        });
       }
     });
     f.querySelectorAll('input[name="pmType"]').forEach(function(r){r.addEventListener('change',typeChanged);});
     f.querySelector('[data-pm-cancel]').onclick=function(){if(!busy)closeEditor();};
+    [f.elements.pmName,f.elements.pmAccount].forEach(function(x){x.addEventListener('input',function(){if(A.clearFieldErr)A.clearFieldErr(x);});});
+    f.querySelectorAll('input[name="pmType"]').forEach(function(r){r.addEventListener('change',clearPmErr);});
     qrRemove.onclick=function(){qrJob++;qrBusy=false;fileIn.value='';setQr('');qrStatus.textContent='已移除圖片，按儲存才會生效';};
     fileIn.addEventListener('change',function(){
       var file=fileIn.files&&fileIn.files[0];if(!file)return;
@@ -345,18 +370,25 @@
       var t=(f.querySelector('input[name="pmType"]:checked')||{}).value;
       var name=f.elements.pmName.value.trim().replace(/\s+/g,' '),account=f.elements.pmAccount.value.trim().replace(/\s+/g,' ');
       var original=editing&&list.filter(function(m){return m.id===editing;})[0];
-      if(!LP.canSelectType(t,original&&original.type)){say('請選付款方式的種類',true);return;}
+      clearPmErr();
+      if(!LP.canSelectType(t,original&&original.type)){pmErr(f.querySelector('.pm-types'),'請選付款方式的種類');return;}
       if(t!=='bank'&&t!=='other')name='';
-      if(name&&!LP.textOk(name,40)){say('名稱最多 40 個字，不能換行',true);return;}
-      if(account&&!LP.textOk(account,40)){say('帳號最多 40 個字，不能換行',true);return;}
+      if(name&&!LP.textOk(name,40)){pmErr(f.elements.pmName,'名稱最多 40 個字，不能換行');return;}
+      if(account&&!LP.textOk(account,40)){pmErr(f.elements.pmAccount,'帳號最多 40 個字，不能換行');return;}
       if(t==='bank'){
-        if(!name){say('請填銀行代碼和名稱，付款的人才知道要轉到哪家銀行',true);f.elements.pmName.focus();return;}
-        if(account&&!LP.bankAccountOk(account)){say('銀行帳號只能填數字，可以用空格或 - 分段',true);f.elements.pmAccount.focus();return;}
-        if(account&&LP.digits(account).length<6){say('帳號看起來太短，請再確認',true);f.elements.pmAccount.focus();return;}
-        if(!account&&!draftQr){say('請填帳號，或上傳銀行 App 的收款碼',true);f.elements.pmAccount.focus();return;}
+        // 2026-12-03 健檢 A-14：銀行要有 3 碼代碼；帳號去掉空白與「-」後必須是 8–16 碼數字
+        if(!name){pmErr(f.elements.pmName,'請填銀行代碼和名稱，例：812 台新銀行');return;}
+        if(!/(^|\D)\d{3}(\D|$)/.test(name)){pmErr(f.elements.pmName,'銀行要包含 3 碼銀行代碼，例：812 台新銀行');return;}
+        if(account){
+          var plain=account.replace(/[\s-]/g,'');
+          if(!/^\d+$/.test(plain)){pmErr(f.elements.pmAccount,'帳號只能填數字，可以用空格或 - 分段');return;}
+          if(plain.length<8||plain.length>16){pmErr(f.elements.pmAccount,'帳號要 8 到 16 碼數字，請再確認');return;}
+          account=plain;
+        }
+        if(!account&&!draftQr){pmErr(f.elements.pmAccount,'請填帳號，或上傳銀行 App 的收款碼');return;}
       }else{
-        if(t==='other'&&!name){say('請填這個付款方式的名稱，例如：全支付',true);f.elements.pmName.focus();return;}
-        if(!account&&!draftQr){say('請上傳收款碼，或填帳號／ID',true);return;}
+        if(t==='other'&&!name){pmErr(f.elements.pmName,'請填這個付款方式的名稱，例如：全支付');return;}
+        if(!account&&!draftQr){pmErr(f.elements.pmAccount,'請上傳收款碼，或填帳號／ID');return;}
       }
       var id=editing||LP.SLOTS.filter(function(s){return !list.some(function(m){return m.id===s;});})[0];
       if(!id){say('最多 '+LP.MAX_METHODS+' 種付款方式',true);return;}
@@ -469,7 +501,8 @@
       var receiver = A.collectionReceiver(row.group,row.oid);
       return Boolean(receiver && receiver !== uid && row.bill.due > 0);
     }
-    root.innerHTML = shell('我的訂單', '<div data-order-content class="member-loading" role="status">正在讀取你的訂單…</div>'+messageBox(), null, ['#/members', '回個人資料']);
+    var backTo=/^#\/members(\?.*)?$/.test(prevRouteNow())?['#/members','回個人資料']:['#/','回首頁'];
+    root.innerHTML = shell('我的訂單', '<div data-order-content class="member-loading" role="status">正在讀取你的訂單…</div>'+messageBox(), null, backTo);
     var content = root.querySelector('[data-order-content]');
     function closePayment(gid) {
       if (paymentGroup !== gid) return;
@@ -479,13 +512,22 @@
     }
     function formatItems(order) {
       return Object.values(order.items || {}).map(function(item) {
-        return '<li>'+esc(typeof A.lineLabel === 'function' ? A.lineLabel(item) : item.name || item.item || '餐點')+' × '+esc(item.qty || 0)+(item.note?'<span class="member-item-note">備註：'+esc(item.note)+'</span>':'')+'</li>';
+        return '<li>'+(typeof A.lineHtml === 'function' ? A.lineHtml(item, ' × '+esc(item.qty || 0)) : esc(typeof A.lineLabel === 'function' ? A.lineLabel(item) : item.name || item.item || '餐點')+' × '+esc(item.qty || 0))+(item.note?'<span class="member-item-note">備註：'+esc(item.note)+'</span>':'')+'</li>';
       }).join('');
     }
     function draw() {
       if (!alive || !started || pending) return;
       content.classList.remove('member-loading');
-      var allRows = Object.values(entries).flat().filter(function(row){return row&&row.order&&!row.order.cancelled;}).sort(function(a,b) { return (b.order.createdAt || 0) - (a.order.createdAt || 0); });
+      var allRows = Object.values(entries).flat().filter(function(row){return row&&row.order&&!row.order.cancelled;});
+      // 2026-12-03 健檢 D-13：團與團之間仍是最近的在前；同一個團裡自己的多張訂單「舊的在上、新的在下」，並標「第 N 張」（與團頁一致）
+      var newestOf = {}, perGroup = {};
+      allRows.forEach(function(row){var t = row.order.createdAt || 0;newestOf[row.gid] = Math.max(newestOf[row.gid] || 0, t);perGroup[row.gid] = (perGroup[row.gid] || 0) + 1;});
+      allRows.sort(function(a,b) {
+        if (a.gid !== b.gid) return (newestOf[b.gid] - newestOf[a.gid]) || (a.gid < b.gid ? -1 : 1);
+        return ((a.order.createdAt || 0) - (b.order.createdAt || 0)) || (a.oid < b.oid ? -1 : a.oid > b.oid ? 1 : 0);
+      });
+      var seq = {}, seen = {};
+      allRows.forEach(function(row){seen[row.gid] = (seen[row.gid] || 0) + 1;seq[row.gid + '/' + row.oid] = seen[row.gid];});
       if (!allRows.length) {
         content.innerHTML = '<div class="member-empty"><span data-lunch-kaomoji="noHistory" data-kaomoji-size="block"></span><h2>目前沒有訂單</h2><p>此會員帳號尚無訂單。</p><a class="btn primary" href="#/">去看看開放中的團購</a></div>';
         content.onclick = null;
@@ -524,13 +566,14 @@
         var bill = row.bill;
         var self=A.isCollectionPayer(row.group,order,row.oid);
         var state = self ? '付款人' : row.pending === 0 ? '已收齊' : row.received > 0 ? '部分收款' : '待付款';
+        var nth = perGroup[row.gid] > 1 ? '第 '+seq[row.gid+'/'+row.oid]+' 張・' : '';
         var payButton = self ? '<button type="button" class="btn sm member-pay is-paid" disabled>付款人</button>' : bill.due > 0 && row.pending <= 0 ? '<button type="button" class="btn sm member-pay is-paid" disabled>已收款</button>' : canPayRow(row) ? '<button type="button" class="btn sm primary member-pay" data-pay-row="'+index+'">付款</button>' : '';
         var groupLink = '<a class="member-group-link" href="#/g/'+esc(row.gid)+'" aria-label="查看團購" title="查看團購">'+
           '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l8-8M4 4h8v8"/></svg></a>';
         var charges = '餐點原價 '+money(bill.base);
         if (bill.shipping) charges+=' · 運費 '+money(bill.shipping);
         if (bill.discount) charges+=' · 折扣 '+money(bill.discount);
-        return '<article class="member-order is-linked '+(row.pending===0?'is-ok':'is-pending')+'"><div><span class="member-kicker">'+state+'</span><h2>'+esc(row.group.title || '未命名團購')+'</h2>'+date+identity+'</div><strong>應付 '+money(bill.due)+'</strong>'+items+'<p class="member-fine">'+charges+'</p><p>已收 '+money(row.received)+' · 待付 '+money(row.pending)+'</p>'+
+        return '<article class="member-order is-linked '+(row.pending===0?'is-ok':'is-pending')+'"><div><span class="member-kicker">'+state+'</span><h2>'+esc(row.group.title || '未命名團購')+'</h2>'+date.replace('<p>', '<p>'+nth)+identity+'</div><strong>應付 '+money(bill.due)+'</strong>'+items+'<p class="member-fine">'+charges+'</p><p>已收 '+money(row.received)+' · 待付 '+money(row.pending)+'</p>'+
           '<div class="member-order-actions">'+payButton+groupLink+'</div></article>';
       }).join('')+'</div>' : '<div class="member-empty member-order-filter-empty"><h2>'+orderFilters.find(function(filter) {return filter.key===orderFilter;}).empty+'</h2><button type="button" class="btn" data-order-all>查看全部訂單</button></div>';
       content.onclick = function(event) {
@@ -595,7 +638,7 @@
           if (!bill) throw new Error('SETTLEMENT_MISSING');
           return A.DB.get('paid/'+gid+'/'+oid).then(function(paid){
             if(!isCurrent())return null;
-            var received=A.isCollectionPayer(group,order,oid)?bill.due:bill.lineDues.reduce(function(sum,n,i){return sum+(paid&&paid[i]?Number(n):0);},0);
+            var received=A.receivedAmount?A.receivedAmount(group,oid,order,bill,paid):(A.isCollectionPayer(group,order,oid)?bill.due:bill.lineDues.reduce(function(sum,n,i){return sum+(paid&&paid[i]?Number(n):0);},0));
             return {gid:gid,oid:oid,order:order,group:group,bill:bill,received:received,pending:bill.due-received};
           });
         })).then(function(rows){return rows.filter(Boolean);});
@@ -606,7 +649,7 @@
       function applyReceipt(row){
         if(!row.group||!row.bill||!Object.prototype.hasOwnProperty.call(paidValues,row.oid))return;
         var p=paidValues[row.oid];
-        row.received=A.isCollectionPayer(row.group,row.order,row.oid)?row.bill.due:row.bill.lineDues.reduce(function(sum,n,i){return sum+(p&&p[i]===true?Number(n):0);},0);
+        row.received=A.receivedAmount?A.receivedAmount(row.group,row.oid,row.order,row.bill,p):(A.isCollectionPayer(row.group,row.order,row.oid)?row.bill.due:row.bill.lineDues.reduce(function(sum,n,i){return sum+(p&&p[i]===true?Number(n):0);},0));
         row.pending=row.bill.due-row.received;
         if(paymentGroup===gid&&paymentOrder===row.oid&&row.pending<=0)closePayment(gid);
       }
@@ -680,7 +723,7 @@
     root.innerHTML=shell('會員收款統計','<p role="status">正在核對團主權限…</p>',null,back);
     A.DB.get('groups/'+gid).then(function(g) { if (!g || g.ownerUserId !== verified.uid && !verified.admin) throw new Error('OWNER'); return Promise.all([Promise.resolve(g), A.DB.get('orders/'+gid), A.DB.get('paid/'+gid)]); }).then(function(v) {
       if (!alive) return; var g=v[0],orders=v[1] || {},paid=v[2] || {},members={},sum=0,received=0,settled=typeof A.settlement === 'function' ? A.settlement(orders,g) : null;
-      Object.keys(orders).forEach(function(id) { var o=orders[id]; if (!o || o.cancelled) return; var key=o.userId || 'legacy:'+id; if(!members[key])members[key]={name:o.name || '未填名字',uid:o.userId,amount:0,received:0,count:0}; var m=members[key]; m.count++; Object.values(o.items || {}).forEach(function(it,i) { var bill=settled && settled.orders && settled.orders[id]; var n = bill && bill.lineDues && bill.lineDues[i] != null ? Number(bill.lineDues[i]) : (typeof A.lineTotal === 'function' ? A.lineTotal(it) : Number(it.price || 0)*Number(it.qty || 0)); m.amount+=n;sum+=n;if(A.isCollectionPayer(g,o,id)||(paid[id] && paid[id][i])) {m.received+=n;received+=n;} }); });
+      Object.keys(orders).forEach(function(id) { var o=orders[id]; if (!o || o.cancelled) return; var key=o.userId || 'legacy:'+id; if(!members[key])members[key]={name:o.name || '未填名字',uid:o.userId,amount:0,received:0,count:0}; var m=members[key]; m.count++; var hasSnap=!!(g.collected&&typeof g.collected[id]==='number'); /* 2026-12-03 健檢 C-01：有「實收金額」紀錄就以它為準 */ Object.values(o.items || {}).forEach(function(it,i) { var bill=settled && settled.orders && settled.orders[id]; var n = bill && bill.lineDues && bill.lineDues[i] != null ? Number(bill.lineDues[i]) : (typeof A.lineTotal === 'function' ? A.lineTotal(it) : Number(it.price || 0)*Number(it.qty || 0)); m.amount+=n;sum+=n;if(A.isCollectionPayer(g,o,id)||(!hasSnap && paid[id] && paid[id][i])) {m.received+=n;received+=n;} }); if(hasSnap&&!A.isCollectionPayer(g,o,id)){m.received+=g.collected[id];received+=g.collected[id];} });
       root.innerHTML=shell('會員收款統計','<div class="member-toolbar"><span>'+esc(g.title)+'</span></div><div class="member-metrics"><div><span>應收</span><b>'+money(sum)+'</b></div><div><span>已收</span><b>'+money(received)+'</b></div><div><span>待收</span><b>'+money(sum-received)+'</b></div></div><div class="member-table-wrap"><table class="member-table"><thead><tr><th>會員 / 訂購人</th><th>訂單數</th><th>應收</th><th>已收</th><th>待收</th></tr></thead><tbody>'+Object.keys(members).map(function(k) { var m=members[k]; return '<tr><td>'+esc(m.name)+'<small>'+(m.uid ? '會員訂單' : '舊版匿名訂單 · 未認領')+'</small></td><td>'+m.count+'</td><td>'+money(m.amount)+'</td><td>'+money(m.received)+'</td><td>'+money(m.amount-m.received)+'</td></tr>'; }).join('')+'</tbody></table></div><p class="member-fine">依專屬會員識別彙整；同名帳號不會合併。收款狀態請於團購管理更新。</p>',null,back);
     }).catch(function(e) { if(alive) root.innerHTML=shell('無法開啟收款統計','<div class="member-notice">'+(e.message === 'OWNER' ? '僅此團已驗證的團主可以查看。舊團不會自動由同名帳號接管。' : esc(errorText(e)))+'</div>',null,back); });
     return function(){alive=false;};
@@ -693,7 +736,12 @@
     if (!settled) { waitView(_); return false; }
     go('#/members/login?next='+encodeURIComponent(pendingNext)); return false;
   }
+  // 2026-12-03 健檢 A-13：換頁紀錄。畫面可能比這個監聽器先畫好，所以畫的當下自己判斷「上一頁」，不靠誰先執行
+  var hashLog=[location.hash];
+  window.addEventListener('hashchange',function(){hashLog.push(location.hash);if(hashLog.length>30)hashLog.shift();});
+  function prevRouteNow(){if(!hashLog)return '';var n=hashLog.length,last=hashLog[n-1];return (last===location.hash?hashLog[n-2]:last)||'';}
   function render(root,parts,query) {
+    // 2026-12-03 健檢 A-13：記住是從哪一頁進「我的訂單」，返回鈕才寫對
     query=query || {}; if (!(query instanceof Object)) query={};
     if (query instanceof URLSearchParams) { var q={}; query.forEach(function(v,k){q[k]=v;});query=q; }
     var page=parts[1] || '';

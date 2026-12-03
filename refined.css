@@ -390,5 +390,5 @@ header.top .brandlink .brand-zh{writing-mode:vertical-rl;text-orientation:uprigh
 /* 2026-11-24 收錢卡逐項備註及管理編輯入口。 */
 .paycards .pay-line .pay-note{display:block;margin-top:6px;font-size:14px;line-height:1.5;color:var(--muted,#666);white-space:pre-wrap;overflow-wrap:anywhere}
 .paycards .pc-foot .pc-actions{display:inline-flex;align-items:center;gap:8px;flex:none}
-.paycards .pc-foot .pay-edit{min-height:40px;padding:6px 12px}
-@media(max-width:768px){.paycards .pc-foot .pay-edit{min-height:44px}}
+.paycards .pc-foot .pay-edit,.paycards .pc-foot .pay-swap{min-height:40px;padding:6px 12px}
+@media(max-width:768px){.paycards .pc-foot .pay-edit,.paycards .pc-foot .pay-swap{min-height:44px}}

@@ -180,30 +180,35 @@ function mount(form){
       try{data=await callAI(images);}
       catch(err){
         if(!alive(box))return;
-        status(box,'AI 沒有完成（'+String(err.message||'服務不可用').slice(0,60)+'），改用免費文字辨識，準確度較低…');
-        data=await callOCR(images,function(p){if(alive(box))status(box,'免費文字辨識中 '+p+'%（AI 沒有接上，準確度較低）…');});
+        if(window.console)console.warn('[menu-vision] AI 辨識失敗，改用 OCR：',err); // 2026-12-03 健檢 B-05：技術細節只進 console
+        status(box,'AI 暫時沒有回應，已改用免費辨識（準確度較低）…');
+        data=await callOCR(images,function(p){if(alive(box))status(box,'免費辨識中 '+p+'%（AI 暫時沒有回應，準確度較低）…');});
       }
       if(!alive(box))return;
       recognized=data;
-      $(box,'[data-mv-title]').textContent='✓ '+data.source+' 辨識完成，共 '+data.count+' 個品項'+(data.ocr?'（AI 沒有接上，準確度較低）':'');
+      $(box,'[data-mv-title]').textContent='✓ '+data.source+' 辨識完成，共 '+data.count+' 個品項'+(data.ocr?'（AI 暫時沒有回應，已改用免費辨識，準確度較低）':'');
       $(box,'[data-mv-preview]').textContent=data.text;
       var warnings=(data.warnings||[]).map(function(w){return typeof w==='string'?w:String(w&&w.message||'');}).filter(Boolean);
       $(box,'[data-mv-warning]').textContent=(data.ocr?'免費文字辨識常有錯字，請逐項對照原圖。':'')+(warnings.length?'請再確認不清楚的文字／價格：'+warnings.join('、'):'請確認餐點與價格是否與原圖相符，特別是甜度、冰量、冷熱限制、加料及加價');
       result.hidden=false;
       status(box,'已辨識 '+data.count+' 個品項，請檢查下方結果再帶入');
-    }catch(e){if(alive(box))status(box,'辨識失敗：'+(e.message||'請換較清晰的照片'),true);}
+    }catch(e){if(window.console)console.warn('[menu-vision] 辨識失敗：',e);if(alive(box))status(box,'這張照片辨識不出來，請換一張清楚的照片或自己輸入',true);} // 2026-12-03 健檢 B-05
     finally{working=false;if(alive(box))update();}
   });
   $(box,'[data-mv-dismiss]').addEventListener('click',function(){recognized=null;result.hidden=true;status(box,'已取消帶入，原本菜單沒有變更');});
   $(box,'[data-mv-apply]').addEventListener('click',async function(){
     if(!recognized)return;
     var old=sm.value.trim();
-    if(old&&old!=='{主食}\n範例便當, 80\n範例麵, 50\n  尺寸*: 小碗, 大碗+20'){
-      if(!window.confirm('要以圖片辨識結果取代目前編輯中的菜單嗎？尚未儲存，不會立即覆蓋資料庫。'))return;
+    var EX=(window.LunchApp&&window.LunchApp.exampleMenu)||{};
+    if(old&&old!==String(EX.meal||'').trim()&&old!==String(EX.drink||'').trim()){
+      var A2=window.LunchApp;
+      var okRep=A2&&A2.ask?await A2.ask({title:'要以圖片辨識結果取代目前編輯中的菜單嗎？',body:'尚未儲存，按「儲存店家」才會存。',okText:'取代',cancelText:'先不要'}):window.confirm('要以圖片辨識結果取代目前編輯中的菜單嗎？');
+      if(!okRep)return;
     }
     // 2026-11-23 保留加料區（第一個分類前的全店共用選項）
     sm.value=window.LunchApp&&window.LunchApp.keepSharedLines?window.LunchApp.keepSharedLines(sm.value,recognized.text):recognized.text;
     sm.dispatchEvent(new Event('input',{bubbles:true}));
+    sm.dispatchEvent(new CustomEvent('lunch:menu-imported',{bubbles:true,detail:{text:recognized.text,hints:''}}));
     result.hidden=true;
     status(box,'✓ 已帶入 '+recognized.count+' 個品項，請檢查預覽，再按「儲存店家」');
     if(window.LunchApp&&window.LunchApp.toast)window.LunchApp.toast('✓ 菜單已自動填入，確認後記得儲存店家');

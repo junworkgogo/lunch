@@ -4,6 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FOODJUN</title>
+<!-- 2026-12-03 健檢 E-09：分享連結預覽卡片（固定的品牌圖；單頁網站 # 後面的團名爬蟲讀不到，所以不是每團各一張） -->
+<meta name="description" content="一起訂午餐：開團、點餐、收錢一次搞定">
+<meta property="og:type" content="website">
+<meta property="og:title" content="FOODJUN 午餐團">
+<meta property="og:description" content="一起訂午餐：開團、點餐、收錢一次搞定">
+<meta property="og:image" content="https://junworkgogo.github.io/lunch/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:url" content="https://junworkgogo.github.io/lunch/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="FOODJUN 午餐團">
+<meta name="twitter:description" content="一起訂午餐：開團、點餐、收錢一次搞定">
+<meta name="twitter:image" content="https://junworkgogo.github.io/lunch/og-image.png">
 <meta name="theme-color" content="#F58220">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="kaomoji.css?v=20261128quote1">
@@ -467,6 +480,13 @@ a{color:#394150}
 .imp-row{display:flex;gap:8px}
 .imp-row input{flex:1;min-width:0;width:auto}
 .imp-row .btn{flex:none}
+.imp-row select{flex:none;width:auto;max-width:120px;min-width:0}
+.imp-opt{display:inline-block;margin-left:8px;padding:0 7px;border-radius:999px;background:#E9EBEF;color:#4B5563;font-size:11.5px;font-weight:600;line-height:1.6;vertical-align:middle}
+.imp-hint{margin:2px 0 8px}
+.shop-search{margin-top:12px}.shop-search input{width:100%;max-width:360px;min-height:34px;padding:5px 12px;font-size:13.5px}
+.group-menu-sync{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0}
+.group-menu-sync h2{font-size:15px;margin:0 0 2px}.group-menu-sync p{margin:0;font-size:13px}
+@media(max-width:600px){.imp-row input{flex:1 1 140px}}
 .imp-msg{font-size:13px;color:#4B5563;margin:0}
 .imp-msg.bad{color:var(--err);font-weight:700}
 .imp-list{display:grid;gap:6px;margin:6px 0 0;padding:0;list-style:none}
@@ -498,7 +518,7 @@ a{color:#394150}
 <link rel="stylesheet" href="drink-options.css?v=20261124five1">
 <link rel="stylesheet" href="account-tabs.css?v=20261126a">
 <link rel="stylesheet" href="happy-rain.css?v=20261119faces1">
-<link rel="stylesheet" href="refined.css?v=20261126compact1">
+<link rel="stylesheet" href="refined.css?v=20261204fix2">
 <link rel="stylesheet" href="members-orders-tabs.css?v=20261126orders3">
 <link rel="stylesheet" href="admin-order-editor.css?v=20261124five1">
 <link rel="stylesheet" href="order-assignment.css?v=20261124five1">
@@ -509,8 +529,11 @@ a{color:#394150}
 <script src="traditional.js?v=20261117lazy"></script>
 <script src="group-access.js?v=20261124five1"></script>
 <link rel="stylesheet" href="datetime-picker.css?v=20261119click1">
-<link rel="stylesheet" href="ui-proportions.css?v=20261128align3">
-<link rel="stylesheet" href="pay-methods.css?v=20261129pm1">
+<link rel="stylesheet" href="ui-proportions.css?v=20261204fix2">
+<link rel="stylesheet" href="pay-methods.css?v=20261204fix2">
+<link rel="stylesheet" href="order-lines.css?v=20261204fix2">
+<link rel="stylesheet" href="cart-order.css?v=20261204fix4">
+<link rel="stylesheet" href="menu-editor.css?v=20261204fix2">
 </head>
 <body>
 <div class="demo" id="demoBar" hidden>示範模式：資料只存在這台電腦</div>
@@ -597,6 +620,14 @@ var LS={
 /* ---------- 提示、對話框 ---------- */
 var toastEl=document.getElementById('toast'),toastT;
 function toast(msg,bad){toastEl.textContent=window.LunchTraditional?window.LunchTraditional(msg):msg;toastEl.className=bad?'bad':'';toastEl.hidden=false;clearTimeout(toastT);toastT=setTimeout(function(){toastEl.hidden=true;},bad?6000:3500);}
+// 2026-12-03 健檢 C-10：標記已收後跳提示，附「復原」鈕
+function undoToast(msg,onUndo){
+  clearTimeout(toastT);toastEl.className='has-undo';toastEl.textContent='';
+  var t=document.createElement('span');t.textContent=window.LunchTraditional?window.LunchTraditional(msg):msg;
+  var b=document.createElement('button');b.type='button';b.className='toast-undo';b.textContent='復原';
+  b.addEventListener('click',function(){clearTimeout(toastT);toastEl.hidden=true;onUndo();});
+  toastEl.appendChild(t);toastEl.appendChild(b);toastEl.hidden=false;toastT=setTimeout(function(){toastEl.hidden=true;},8000);
+}
 function dismissInfoToast(){
   if(toastEl.hidden||toastEl.classList.contains('bad'))return;
   clearTimeout(toastT);
@@ -606,7 +637,7 @@ function ask(o){
   return new Promise(function(res){
     var ov=document.createElement('div');ov.className='modal-ov';
     // 2026-11-18 所有確認視窗統一成橘色毛玻璃卡片；刪除類（danger）上方多一個垃圾桶圖示
-    ov.innerHTML='<div class="modal'+(o.danger?' is-danger':'')+'" role="dialog" aria-modal="true" aria-labelledby="mdT">'+(o.danger?'<div class="modal-ic" aria-hidden="true">'+I('trash',22)+'</div>':'')+'<h2 id="mdT">'+esc(o.title)+'</h2>'+(o.body?'<p>'+esc(o.body)+'</p>':'')+(o.input?'<input id="mdIn" type="'+(o.input==='password'?'password':'text')+'" inputmode="'+(o.numeric?'numeric':'text')+'" autocomplete="off" aria-label="'+esc(o.title)+'">':'')+'<p class="err" id="mdErr" role="alert" hidden></p><div class="modal-actions"><button type="button" class="btn" data-r="0">'+esc(o.cancelText||'取消')+'</button><button type="button" class="btn '+(o.danger?'dangerfill':'primary')+'" data-r="1">'+esc(o.okText||'確定')+'</button></div></div>';
+    ov.innerHTML='<div class="modal'+(o.danger?' is-danger':'')+'" role="dialog" aria-modal="true" aria-labelledby="mdT">'+(o.danger?'<div class="modal-ic" aria-hidden="true">'+I('trash',22)+'</div>':'')+'<h2 id="mdT">'+esc(o.title)+'</h2>'+(o.body?'<p>'+esc(o.body)+'</p>':'')+(o.input?'<input id="mdIn" type="'+(o.input==='password'?'password':'text')+'" inputmode="'+(o.numeric?'numeric':'text')+'" autocomplete="off" aria-label="'+esc(o.title)+'">':'')+'<p class="err" id="mdErr" role="alert" hidden></p><div class="modal-actions"><button type="button" class="btn" data-r="0">'+esc(o.cancelText||'取消')+'</button>'+(o.altText?'<button type="button" class="btn" data-r="2">'+esc(o.altText)+'</button>':'')+'<button type="button" class="btn '+(o.danger?'dangerfill':'primary')+'" data-r="1">'+esc(o.okText||'確定')+'</button></div></div>';
     var prev=document.activeElement;
     document.body.appendChild(ov);
     function done(r){document.removeEventListener('keydown',key);ov.parentNode.removeChild(ov);if(prev&&prev.focus)prev.focus();res(r);}
@@ -617,7 +648,7 @@ function ask(o){
         else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}
     }
     document.addEventListener('keydown',key);
-    ov.addEventListener('click',function(e){var b=e.target.closest('button[data-r]');if(b)done(b.getAttribute('data-r')==='1');});
+    ov.addEventListener('click',function(e){var b=e.target.closest('button[data-r]');if(b){var r=b.getAttribute('data-r');done(r==='2'?'alt':r==='1');}});
     (ov.querySelector('input')||ov.querySelector('button[data-r="1"]')).focus();
   });
 }
@@ -906,7 +937,43 @@ function isMyGroup(g){return (LS.get(K.myG,[])).indexOf(g)>=0;}
 function addMyGroup(g){var a=LS.get(K.myG,[]);if(a.indexOf(g)<0)a.push(g);LS.set(K.myG,a);}
 function myOrders(g){var m=LS.get(K.myO,{});return m[g]||[];}
 function mayEditOrder(gid,oid,o){if(!o||o.cancelled)return false;return o.userId?String(o.userId)===userId():!userId()&&myOrders(gid).indexOf(oid)>=0;}
-function cancelOrder(gid,oid,o,g,os){var patch={};patch['paid/'+gid+'/'+oid]=false;patch['orders/'+gid+'/'+oid+'/cancelled']=true;patch['orders/'+gid+'/'+oid+'/updatedAt']=now();if(o&&o.userId)patch['userOrders/'+o.userId+'/'+gid+'/'+oid]={cancelled:true};var next=Object.assign({},os||{});next[oid]=Object.assign({},o,{cancelled:true});return financeChangePatch(gid,g,os,next,patch,false).then(function(patch){if(!patch)return false;return DB.update('',patch).then(function(){return true;});});}
+function cancelOrder(gid,oid,o,g,os,opts){var patch={};patch['paid/'+gid+'/'+oid]=false;patch['orders/'+gid+'/'+oid+'/cancelled']=true;patch['orders/'+gid+'/'+oid+'/updatedAt']=now();if(o&&o.userId)patch['userOrders/'+o.userId+'/'+gid+'/'+oid]={cancelled:true};var next=Object.assign({},os||{});next[oid]=Object.assign({},o,{cancelled:true});return financeChangePatch(gid,g,os,next,patch,false,opts).then(function(patch){if(!patch)return false;return DB.update('',patch).then(function(){return true;});});}
+// 2026-12-03 健檢 C-08：轉讓給「本團已有訂單」的人時可合併成一張。品項同名同選項同備註同單價且已收狀態相同才加數量，已收／未收不同的分成兩行；
+// 已收金額（groups/<團>/collected）＝兩張相加；被併入的那張照一般刪單方式（cancelled＋索引標已取消）處理
+function mergeOrderLineKey(it){return JSON.stringify([it.cat||'',it.item||'',lineUnit(it),optSig(it),String(it.note||'')]);}
+function mergeOrdersInto(gid,srcOid,dstOid,expectSig){
+  if(!adminUser())return Promise.reject(new Error('只有管理員可以合併訂單'));
+  return Promise.all([DB.get('groups/'+gid),DB.get('orders/'+gid),DB.get('paid/'+gid)]).then(function(v){
+    var g=v[0],os=v[1]||{},pm=v[2]||{},src=os[srcOid],dst=os[dstOid];
+    if(!g||g.deleted)throw new Error('這個團已不存在');
+    if(!src||src.cancelled||!dst||dst.cancelled||!arr(src.items).length||!arr(dst.items).length||src.userId===dst.userId)throw new Error('這兩筆訂單已變更，請重新開啟後再試。');
+    if(expectSig&&expectSig!==JSON.stringify([src.userId,src.updatedAt,src.items]))throw new Error('這筆訂單已變更，請重新開啟後再試。');
+    var bills=settlement(os,g).orders,sf=pm[srcOid]&&typeof pm[srcOid]==='object'?pm[srcOid]:{},df=pm[dstOid]&&typeof pm[dstOid]==='object'?pm[dstOid]:{};
+    var dstPayer=isCollectionPayer(g,dst,dstOid),srcPayer=isCollectionPayer(g,src,srcOid);
+    var srcRecv=srcPayer?0:receivedAmount(g,srcOid,src,bills[srcOid],sf),dstRecv=dstPayer?0:receivedAmount(g,dstOid,dst,bills[dstOid],df);
+    var merged=[],flags=[];
+    arr(dst.items).forEach(function(it,i){merged.push(Object.assign({},it));flags.push(df[i]===true);});
+    arr(src.items).forEach(function(it,i){
+      var f=sf[i]===true,key=mergeOrderLineKey(it),at=-1;
+      merged.forEach(function(m,j){if(at<0&&mergeOrderLineKey(m)===key&&flags[j]===f)at=j;});
+      if(at>=0)merged[at].qty=(Number(merged[at].qty)||0)+(Number(it.qty)||0);else{merged.push(Object.assign({},it));flags.push(f);}
+    });
+    var total=merged.reduce(function(a,it){return a+lineTotal(it);},0);
+    if(!Number.isSafeInteger(total)||total<0)throw new Error('合併後金額不正確');
+    var stamp=Math.max(now(),Number(dst.updatedAt||0)+1),base='orders/'+gid+'/'+dstOid,patch={};
+    patch[base+'/items']=merged;patch[base+'/total']=total;patch[base+'/updatedAt']=stamp;
+    patch[base+'/lastAdminEdit']={byUid:userId(),at:stamp,fromOrderUpdatedAt:dst.updatedAt};
+    var po={};flags.forEach(function(f,i){po[i]=!!f;});patch['paid/'+gid+'/'+dstOid]=flags.some(Boolean)?po:false;
+    patch['paid/'+gid+'/'+srcOid]=false;patch['orders/'+gid+'/'+srcOid+'/cancelled']=true;patch['orders/'+gid+'/'+srcOid+'/updatedAt']=Math.max(now(),Number(src.updatedAt||0)+1);
+    if(src.userId)patch['userOrders/'+src.userId+'/'+gid+'/'+srcOid]={cancelled:true};
+    var next=Object.assign({},os);next[srcOid]=Object.assign({},src,{cancelled:true});next[dstOid]=Object.assign({},dst,{items:merged,total:total,updatedAt:stamp});
+    return financeChangePatch(gid,g,os,next,patch,false,{keep:true,paid:pm,ids:[dstOid],confirmed:true}).then(function(p2){
+      if(!p2)return null;
+      if(!dstPayer)p2['groups/'+gid+'/collected/'+dstOid]=srcRecv+dstRecv;
+      return DB.update('',p2).then(function(){var nb=settlement(next,g).orders[dstOid];return {recv:srcRecv+dstRecv,due:nb?nb.due:0,total:total};});
+    });
+  });
+}
 function addMyOrder(g,o){var m=LS.get(K.myO,{});m[g]=m[g]||[];if(m[g].indexOf(o)<0)m[g].push(o);LS.set(K.myO,m);}
 function groupClosed(g){return !!g.closed||now()>=Number(g.deadline);}
 function liveOrders(os){return Object.keys(os||{}).map(function(k){var o=os[k];o.id=k;return o;}).filter(function(o){return !o.cancelled;}).sort(function(a,b){return (a.createdAt||0)-(b.createdAt||0);});}
@@ -916,7 +983,8 @@ function lineTotal(it){return lineUnit(it)*(Number(it.qty)||0);}
 function orderTotal(o){return arr(o.items).reduce(function(s,it){return s+lineTotal(it);},0);}
 /* Free-shipping threshold is a progress hint only; settlement stays independent. */
 function parseFreeShippingThreshold(value){
-  var text=String(value==null?'':value).trim();
+  // 2026-12-03 健檢 A-09：「300元」「300 元」「３００」自動當 300（去掉空白、逗號、結尾的「元」）
+  var text=String(value==null?'':value).normalize('NFKC').replace(/[\s,，]/g,'').replace(/元$/,'');
   if(!text)return 0;
   if(!/^\d+$/.test(text))return NaN;
   var n=Number(text);return Number.isSafeInteger(n)&&n<=1000000?n:NaN;
@@ -938,6 +1006,8 @@ function freeShippingHtml(g,os,admin){
 // 點餐小卡只顯示特殊條件（使用者 11/18）：群組名有「限／固定／只」（「限選2」這類選幾項的限制除外），或必選且只有一個選項（例：溫度只有熱）；其餘點進去再選
 function specialNote(it){return arr(it&&it.g).map(function(g){var o=arr(g&&g.o),one=o.length===1?String(o[0].n||''):'',n=String(g&&g.n||'');if(/限選|限擇|限\s*\d|最多|至多/.test(n))return '';if(/限|固定|只/.test(n))return one&&n.indexOf(one)<0?n+'：'+one:n;return g.req&&one?n+'：'+one:'';}).filter(Boolean).join('、');}
 function lineLabel(it){var o=lineOpts(it);return it.item+(o.length?'（'+o.map(function(x){return x.choice;}).join('、')+'）':'');}
+// 2026-12-03 健檢 D-16：畫面上品名一行、選項第二行（叫餐彙整的複製文字仍用上面的 lineLabel，一個字不動）；suffix 是接在品名後的 HTML（例：×數量）
+function lineHtml(it,suffix){var o=lineOpts(it).map(function(x){return x.choice;}).join('、');return '<span class="ln-name">'+esc(it.item)+(suffix||'')+'</span>'+(o?'<span class="ln-opt">'+esc(o)+'</span>':'');}
 /* Integer settlement: deterministic largest-remainder allocation, cents are not used. */
 function wholeMoney(v){var n=Number(v);if(!Number.isSafeInteger(n)||n<0)throw new Error('金額必須是安全範圍內的非負整數');return n;}
 function apportion(amount,weights,keys){
@@ -967,11 +1037,51 @@ function collectionReceiver(g,oid){
 }
 function isCollectionPayer(g,o,oid){return !!(o&&o.userId&&o.userId===collectionReceiver(g,oid||o.id));}
 function hasAdjustment(g){var a=g&&g.adjustment;return !!(a&&(Number(a.shipping)>0||Number(a.discount)>0));}
-function financeChangePatch(gid,g,os,next,patch,force){
+// 2026-12-03 健檢 C-01／C-02：每張訂單「實際收到多少」記在 groups/<團>/collected/<訂單>（數字）；沒有這個欄位的舊資料，照原本「逐行已收標記×每行應付」推算
+function collectedSnap(g,oid){var v=g&&g.collected&&g.collected[oid];return typeof v==='number'&&isFinite(v)&&v>=0?v:null;}
+function receivedAmount(g,oid,o,bill,flags){
+  if(isCollectionPayer(g,o,oid))return bill?bill.due:0;
+  var s=collectedSnap(g,oid);if(s!==null)return s;
+  var ds=(bill&&bill.lineDues)||[];return ds.reduce(function(a,n,i){return a+(flags&&flags[i]===true?Number(n):0);},0);
+}
+// 一張收錢卡片的狀態：none 未收／part 部分（已收X還差Y）／topup 金額變多要補收／refund 金額變少要退／ok 已收齊／payer 付款人
+function payState(g,oid,o,bill,flags){
+  var ls=arr(o.items),due=bill?bill.due:0;
+  if(isCollectionPayer(g,o,oid))return {st:'payer',recv:due,due:due,diff:0,np:ls.length};
+  var np=ls.filter(function(it,i){return flags&&flags[i]===true;}).length,snap=collectedSnap(g,oid),recv=receivedAmount(g,oid,o,bill,flags),diff=due-recv,st;
+  if(snap===null)st=np===0?'none':(np===ls.length?'ok':'part');
+  else if(diff<0)st='refund';
+  else if(diff===0)st=(recv>0||(ls.length&&np===ls.length))?'ok':'none';
+  else st=recv<=0?'none':(np===ls.length?'topup':'part');
+  return {st:st,recv:recv,due:due,diff:diff,np:np};
+}
+// 2026-12-03 健檢 C-01：金額重算時，先把「受影響的人現在已收多少」記下來，已收款不清掉；之後卡片用「新應付－已收」算需補收／需退
+function financeKeepPatch(gid,g,os,next,patch,paidMap,ids){
+  var before=settlement(os,g),after=settlement(next,g),affected=[];
+  Object.keys(before.orders).forEach(function(id){
+    if(!next[id]||next[id].cancelled)return;
+    var o=os[id],hit=ids&&ids.indexOf(id)>=0,diff=JSON.stringify(before.orders[id])!==JSON.stringify(after.orders[id]);
+    if(!hit&&!diff)return;
+    if(isCollectionPayer(g,o,id))return;
+    if(diff&&!hit)affected.push(id);
+    var v=receivedAmount(g,id,o,before.orders[id],paidMap&&paidMap[id]);
+    if(collectedSnap(g,id)!==v)patch['groups/'+gid+'/collected/'+id]=v;
+  });
+  return {before:before,after:after,affected:affected};
+}
+function financeChangePatch(gid,g,os,next,patch,force,opts){
+  if(opts&&opts.keep){
+    // 團主／管理員：已收款保留，只標需補收／需退
+    if(!hasAdjustment(g)&&!(opts.ids&&opts.ids.length))return Promise.resolve(patch);
+    var info=financeKeepPatch(gid,g,os,next,patch,opts.paid,opts.ids);
+    if(info.after.discountClamped)patch['groups/'+gid+'/adjustment']=info.after.adjustment;
+    if(!info.affected.length||opts.confirmed)return Promise.resolve(patch);
+    return ask({title:'其他人要付的金額會跟著變',body:'運費和折扣會重新分給大家，已收的錢不會被清掉；金額有變的人會標「需補收」或「需退」。'+(info.after.discountClamped?'折扣超過剩餘餐點原價，會調整為 '+money(info.after.discount)+'。':''),okText:'確定',cancelText:'先不要'}).then(function(ok){return ok?patch:null;});
+  }
   if(!hasAdjustment(g))return Promise.resolve(patch);
   var before=settlement(os,g),after=settlement(next,g),changed=force||JSON.stringify(before.orders)!==JSON.stringify(after.orders);
   if(!changed)return Promise.resolve(patch);
-  return ask({title:'重新分攤並重設本團收款標記？',body:(force?'重新開放後會清除運費與折扣，並重設本團收款標記；再次截止後請重新設定。':'這次變更會重新計算運費與折扣，並重設本團收款標記，請重新核對收款。')+(after.discountClamped?'折扣超過剩餘餐點原價，將調整為 '+money(after.discount)+'。':''),okText:'重新計算並重設',cancelText:'先不要'}).then(function(ok){if(!ok)return null;Object.keys(patch).forEach(function(k){if(k.indexOf('paid/'+gid+'/')===0)delete patch[k];});patch['paid/'+gid]=false;if(after.discountClamped&&!force)patch['groups/'+gid+'/adjustment']=after.adjustment;return patch;});
+  return ask({title:force?'重新開放後，運費、折扣和收款紀錄會清掉':'要重新計算運費和折扣嗎？',body:(force?'重新開放後，運費和折扣會歸零，這團所有人的已收款紀錄也會清掉；再次截止後要重新設定、重新收款。':'每個人要付的金額會重新計算，這團所有人的已收款紀錄會被清掉，要重新核對。')+(after.discountClamped?'折扣超過剩餘餐點原價，將調整為 '+money(after.discount)+'。':''),okText:force?'確定重新開放':'重新計算並清掉',cancelText:'先不要'}).then(function(ok){if(!ok)return null;Object.keys(patch).forEach(function(k){if(k.indexOf('paid/'+gid+'/')===0)delete patch[k];});patch['paid/'+gid]=false;patch['groups/'+gid+'/collected']={};if(after.discountClamped&&!force)patch['groups/'+gid+'/adjustment']=after.adjustment;return patch;});
 }
 
 function optSig(it){return lineOpts(it).map(function(x){return x.group+'='+x.choice;}).join('|');}
@@ -1150,16 +1260,19 @@ function shopDeliveryHtml(s){
   return delivery.length?'<div class="shop-delivery-info"><ul class="info">'+delivery.map(function(t){return '<li>'+I('tag')+'<span>'+esc(t)+'</span></li>';}).join('')+'</ul></div>':'';
 }
 function pageShops(root){
-  var allShops={},category='all',C=window.LunchShopContact;
-  root.innerHTML='<div class="page"><section><h1 class="ph">店家</h1><p class="muted">先把店家和菜單存好，開團時選一下就能用。</p><div class="actions shop-actions" style="margin-top:12px"><a class="btn primary" data-add-shop href="#/shops/new">'+I('plus')+'新增店家</a><div class="shop-categories shop-cuisine-filter" role="group" aria-label="店家分類"><button type="button" data-shop-category="all" aria-pressed="true">全部</button>'+C.cuisines.map(function(c){return '<button type="button" data-shop-category="'+c.key+'" aria-pressed="false">'+I(c.icon,15)+c.label+'</button>';}).join('')+'</div></div></section><section><div class="grid" id="list"></div></section></div>';
+  var allShops={},category='all',keyword='',C=window.LunchShopContact;
+  root.innerHTML='<div class="page"><section><h1 class="ph">店家</h1><p class="muted">先把店家和菜單存好，開團時選一下就能用。</p><div class="shop-search"><input type="search" id="shopSearch" placeholder="搜尋店名、標籤、地址" aria-label="搜尋店家" autocomplete="off"></div><div class="actions shop-actions" style="margin-top:12px"><a class="btn primary" data-add-shop href="#/shops/new">'+I('plus')+'新增店家</a><div class="shop-categories shop-cuisine-filter" role="group" aria-label="店家分類"><button type="button" data-shop-category="all" aria-pressed="true">全部</button>'+C.cuisines.map(function(c){return '<button type="button" data-shop-category="'+c.key+'" aria-pressed="false">'+I(c.icon,15)+c.label+'</button>';}).join('')+'</div></div></section><section><div class="grid" id="list"></div></section></div>';
   function draw(){
-    var shops=allShops,ids=Object.keys(shops).filter(function(k){return shops[k]&&!shops[k].deleted&&(category==='all'||C.cuisinesOf(shops[k]).includes(category));}).sort(function(a,b){return (shops[b].updatedAt||0)-(shops[a].updatedAt||0);});
+    var shops=allShops,kw=impKey(keyword);
+    // 2026-12-03 健檢 B-13：依店名排序（存檔後不再跳到最前面）；搜尋比對店名、標籤、地址，可和分類篩選一起用
+    var ids=Object.keys(shops).filter(function(k){var s0=shops[k];return s0&&!s0.deleted&&(category==='all'||C.cuisinesOf(s0).includes(category))&&(!kw||impKey([s0.name,s0.tags,s0.address].join(' ')).indexOf(kw)>=0);}).sort(function(a,b){return String(shops[a].name||'').localeCompare(String(shops[b].name||''),'zh-Hant-TW')||(a<b?-1:1);});
     root.querySelector('#list').innerHTML=ids.length?ids.map(function(k){var s=shops[k],c=C.cuisineOf(s.cuisine),status=C.stateOf(s);
       var start='<a class="btn primary" href="#/new?shop='+esc(k)+'">用這家開團</a>';
-      return '<article class="card gcard" data-shop-id="'+esc(k,true)+'"><div class="shop-card-category"><span class="shop-category-label">'+C.cuisinesOf(s).map(function(key){return I(C.cuisineOf(key).icon,16)+esc(C.cuisineLabel(s,key));}).join(' · ')+'</span><span class="shop-business-state" data-state="'+status+'">'+C.states[status]+'</span></div><h3>'+esc(s.name)+'</h3><ul class="info" style="margin:0">'+(s.address?'<li>'+I('pin')+'<span>'+esc(s.address)+'</span></li>':'')+(s.hours?'<li>'+I('clock')+'<span>營業時間 '+esc(s.hours)+'</span></li>':'')+'<li>'+I('list2')+'<span>'+shopMenuInfo(s)+'</span></li><li>'+I('clock')+'<span>菜單更新 '+shopMenuDate(s)+'</span></li></ul>'+shopDeliveryHtml(s)+'<div class="actions">'+start+(!secureMode()||adminUser()?'<a class="btn" href="#/shops/'+esc(k)+'">編輯</a>':'')+'</div></article>';}).join(''):'<p class="home-empty">'+(category==='all'?'還沒有店家。':'這個分類還沒有店家。')+'</p>';
+      return '<article class="card gcard" data-shop-id="'+esc(k,true)+'"><div class="shop-card-category"><span class="shop-category-label">'+C.cuisinesOf(s).map(function(key){return I(C.cuisineOf(key).icon,16)+esc(C.cuisineLabel(s,key));}).join(' · ')+'</span><span class="shop-business-state" data-state="'+status+'">'+C.states[status]+'</span></div><h3>'+esc(s.name)+'</h3><ul class="info" style="margin:0">'+(s.address?'<li>'+I('pin')+'<span>'+esc(s.address)+'</span></li>':'')+(s.hours?'<li>'+I('clock')+'<span>營業時間 '+esc(s.hours)+'</span></li>':'')+'<li>'+I('list2')+'<span>'+shopMenuInfo(s)+'</span></li><li>'+I('clock')+'<span>菜單更新 '+shopMenuDate(s)+'</span></li></ul>'+shopDeliveryHtml(s)+'<div class="actions">'+start+(!secureMode()||adminUser()?'<a class="btn" href="#/shops/'+esc(k)+'">編輯</a>':'')+'</div></article>';}).join(''):'<p class="home-empty">'+(kw?'找不到符合「'+esc(keyword.trim())+'」的店家。':category==='all'?'還沒有店家。':'這個分類還沒有店家。')+'</p>';
     root.querySelector('[data-add-shop]').href='#/shops/new'+(category==='all'?'':'?cuisine='+category);
   }
   root.querySelector('.shop-categories').addEventListener('click',function(e){var b=e.target.closest('[data-shop-category]');if(!b)return;category=b.getAttribute('data-shop-category');root.querySelectorAll('[data-shop-category]').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));});draw();});
+  root.querySelector('#shopSearch').addEventListener('input',function(e){keyword=e.target.value;draw();});
   var off=DB.on('shops',function(v){allShops=v||{};draw();});
   function refreshStates(){var changed=false;root.querySelectorAll('[data-shop-id]').forEach(function(card){var shop=allShops[card.dataset.shopId],el=card.querySelector('.shop-business-state');if(shop&&el.dataset.state!==C.stateOf(shop))changed=true;});if(changed)draw();}
   var timer=setInterval(refreshStates,30000);document.addEventListener('visibilitychange',refreshStates);
@@ -1168,7 +1281,20 @@ function pageShops(root){
 P.list2='<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>';
 P.trash='<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>';
 /* ---------- 店家編輯 ---------- */
-var DEFAULT_MENU='{主食}\n範例便當, 80\n範例麵, 50\n  尺寸*: 小碗, 大碗+20';
+// 2026-12-03 健檢 B-02：新增店家菜單一片空白，不再預帶假品項；範例只在按「看範例」才填入
+var DEFAULT_MENU='';
+var EXAMPLE_MENU={meal:'{便當}\n雞腿飯, 100\n  飯量*: 正常, 少飯, 加飯+10\n排骨飯, 95\n  飯量*: 正常, 少飯, 加飯+10\n{小菜}\n燙青菜, 40',drink:'{茶飲}\n紅茶, 30\n  尺寸*: 中杯, 大杯+10\n熱可可, 50\n  溫度*: 熱\n{奶茶}\n珍珠奶茶, 55\n  尺寸*: 中杯, 大杯+10'};
+function isExampleMenu(v){v=String(v||'').trim();return !v||v===EXAMPLE_MENU.meal||v===EXAMPLE_MENU.drink;}
+// 2026-12-03 健檢 A-09：錯誤顯示在出錯欄位正下方、欄位框標紅；改對（輸入）後由呼叫端清掉
+function clearFieldErr(f){if(!f)return;f.classList.remove('has-err');f.removeAttribute('aria-invalid');if(f.__errEl){f.__errEl.remove();f.__errEl=null;}}
+function fieldErr(f,msg,after){clearFieldErr(f);f.classList.add('has-err');f.setAttribute('aria-invalid','true');var p=document.createElement('p');p.className='err field-err';p.setAttribute('role','alert');p.textContent=msg;(after||f).after(p);f.__errEl=p;return p;}
+// 2026-12-03 健檢 B-06：由菜單內容猜是不是飲料店（找菜單／看圖帶入後自動切成飲品用）
+function looksDrinkMenu(text,hints){
+  if(/飲料|飲品|手搖|茶飲|咖啡|果汁|冰沙|奶茶|珍珠/.test(String(hints||'')))return true;
+  if(/^[ \t　]*(?:-[ \t　]+)?(?:甜度|糖度|糖量|冰塊|冰量)[*＊]?[:：]/m.test(String(text||'')))return true;
+  var names=parseMenu(text).cats.map(function(c){return c.c;});
+  return names.length>0&&names.filter(function(n){return /茶|奶|咖啡|飲|果汁|冰沙|拿鐵|鮮榨|蘇打|可可/.test(n);}).length*2>=names.length;
+}
 var INS={drink:'  尺寸*: 小杯, 中杯+5, 大杯+20\n  甜度*: 全糖, 半糖, 微糖, 無糖\n  冰塊*: 正常冰, 少冰, 去冰, 熱\n',bento:'  客製: 飯少, 飯多, 不要蔥, 要切\n'};
 function insertAtCursor(ta,text){
   var a=ta.selectionStart,b=ta.selectionEnd,v=ta.value,pre=v.slice(0,a),post=v.slice(b);
@@ -1473,6 +1599,65 @@ function impFind(q){
     },function(){r.warnings.push('其他菜單來源暫時無法搜尋，請直接貼店家的菜單連結');return r;});
   });
 }
+// 2026-12-03 健檢 B-04：找菜單先選城市；搜尋字自動帶城市，結果店名不含關鍵字就不標「最符合」
+var IMP_CITIES=['不指定城市','台北市','新北市','桃園市','台中市','台南市','高雄市','基隆市','新竹市','新竹縣','苗栗縣','彰化縣','南投縣','雲林縣','嘉義市','嘉義縣','屏東縣','宜蘭縣','花蓮縣','台東縣','澎湖縣','金門縣','連江縣'];
+function impCityGet(){var v='';try{v=localStorage.getItem('lunch.findCity')||'';}catch(e){}return IMP_CITIES.indexOf(v)>=0?v:'台中市';}
+function impCitySet(v){try{localStorage.setItem('lunch.findCity',v);}catch(e){}}
+// 回傳 {send:要送出的字, keyword:店名關鍵字（沒有就空字串＝不做店名比對）}
+function impPrepare(raw,city){
+  var q=String(raw||'').trim();
+  if(!q||/^https?:\/\//i.test(q))return {send:q,keyword:''};
+  var norm=function(x){return String(x).replace(/臺/g,'台');},cn=city&&city!=='不指定城市'?norm(city):'',short=cn.replace(/[市縣]$/,'');
+  var nq=norm(q);
+  // 看起來是地址（有路街號或行政區）：照原樣查，不套城市、不比店名
+  if(/[路街巷弄號]|[0-9０-９]+\s*號|[區鄉鎮]/.test(nq.replace(/[市縣]/g,''))&&/[0-9０-９]/.test(nq))return {send:q,keyword:''};
+  // 去掉使用者自己打的城市字，剩下的才是店名關鍵字
+  var kw=nq,i;
+  for(i=0;i<IMP_CITIES.length;i++){var c=norm(IMP_CITIES[i]);if(c==='不指定城市')continue;kw=kw.split(c).join(' ');var sc=c.replace(/[市縣]$/,'');if(sc.length>=2)kw=kw.split(sc).join(' ');}
+  kw=kw.replace(/附近/g,' ').replace(/\s+/g,' ').trim();
+  if(impKey(kw).length<1)return {send:q,keyword:''};
+  // 使用者自己打了城市就照他的；沒打才補上選的城市
+  var typedCity=kw!==nq.replace(/\s+/g,' ').trim();
+  return {send:typedCity||!cn?q:cn+' '+kw,keyword:kw,city:cn};
+}
+function impOrganize(list,prep){
+  // 店名要含關鍵字才算相符；相符的排前面、在選的城市的更前面；只有相符的第一筆才標「最符合」
+  var kw=impKey(prep.keyword||''),short=String(prep.city||'').replace(/[市縣]$/,'');
+  list.forEach(function(c){
+    c.best=false;c.matched=!!kw&&impKey(String(c.name).replace(/臺/g,'台')).indexOf(kw)>=0;
+    var addr=String(c.address||'').replace(/臺/g,'台');
+    c.cityHit=!!short&&addr.indexOf(short)>=0;c.cityMiss=!!short&&!!addr.replace(/\s/g,'')&&!c.cityHit&&/[縣市]/.test(addr);
+  });
+  var idx=list.map(function(c,i){return i;}).sort(function(a,b){
+    var A=list[a],B=list[b],ra=A.matched?(A.cityHit?0:A.cityMiss?2:1):3,rb=B.matched?(B.cityHit?0:B.cityMiss?2:1):3;return ra-rb||a-b;
+  });
+  var out=idx.map(function(i){return list[i];});
+  var top=out[0];if(top&&top.matched&&!top.cityMiss)top.best=true;
+  return out;
+}
+// 2026-12-03 健檢 B-09：來源網站的標題（例如「111年3月菜單」）會被當成價格 $0 的品項帶進來，這裡拿掉
+function impDropTitleItems(text,names){
+  var keys=arr(names).map(impKey).filter(Boolean),cats=[],cur=null,lead=[];
+  String(text).split('\n').forEach(function(line){
+    if(/^[{｛].*[}｝]\s*$/.test(line.trim())&&!/^\s/.test(line)){cur={head:line,shared:[],items:[]};cats.push(cur);return;}
+    if(!cur){lead.push(line);return;}
+    if(/^\s/.test(line)){if(cur.items.length)cur.items[cur.items.length-1].extra.push(line);else cur.shared.push(line);return;}
+    cur.items.push({line:line,extra:[]});
+  });
+  function isTitle(it){
+    var parts=it.line.split(/[,，]/),price=Number(String(parts[1]||'').replace(/[^0-9]/g,'')),name=parts[0].trim(),k=impKey(name);
+    if(parts.length<2||price!==0)return false;
+    return keys.some(function(x){return x===k;})||/^\d{2,3}年\d{1,2}月(?:份)?(?:菜單|價目表)?$/.test(name)||/(?:菜單|價目表|menu)$/i.test(name);
+  }
+  var out=lead.slice();
+  cats.forEach(function(c){
+    var keep=c.items.filter(function(it){return !isTitle(it);});
+    if(!keep.length)return;
+    out.push(c.head);c.shared.forEach(function(l){out.push(l);});
+    keep.forEach(function(it){out.push(it.line);it.extra.forEach(function(l){out.push(l);});});
+  });
+  return out.join('\n');
+}
 function impWire(root,h){ // h={sm,sa,pv,mp,isDefaultMenu}
   var iq=root.querySelector('#iq'),ib=root.querySelector('#ib'),ir=root.querySelector('#ir'),seq=0,last=[],filled={};
   function live(my){return my===seq&&ir.isConnected;} // 換了頁或又按了一次 → 舊的結果不要再寫回畫面
@@ -1481,8 +1666,10 @@ function impWire(root,h){ // h={sm,sa,pv,mp,isDefaultMenu}
     var L=r.where||{},place=L.how==='place-part'&&L.place?String(L.place):'';
     var warningList=arr(r.warnings).filter(function(w){return !/無法直接讀取品項與價格/.test(w);});var warnings=warningList.length?'<p class="imp-warnings">'+warningList.map(esc).join('；')+'</p>':'';
     var searches='';
-    if(!r.list.length)return '<p class="imp-msg">目前沒有找到可確認的菜單，這不代表店家沒有營業。可改貼店家的官網、iCHEF、快一點或 Oddle 菜單連結。</p>'+warnings+searches;
-    return '<p class="imp-msg">'+(place?'在「'+esc(place)+'」附近找到 ':'找到 ')+r.list.length+' 筆店家／菜單來源，請確認店名與分店：</p>'+warnings+'<ul class="imp-list">'+r.list.map(function(c,i){
+    if(!r.list.length)return '<p class="imp-msg">沒找到，可以改用看菜單照片或自己輸入。（這不代表店家沒有營業；也可以改貼店家的官網、iCHEF、快一點或 Oddle 菜單連結。）</p>'+warnings+searches;
+    // 2026-12-03 健檢 B-04：結果跟打的店名對不上就直接講，不假裝找到
+    var lead=r.noMatch?'<p class="imp-msg bad">沒找到名字含「'+esc(r.prep.keyword)+'」的店，下面是相近的結果，可能不是你要的。</p>':r.noCity?'<p class="imp-msg bad">「'+esc(r.prep.city)+'」沒有找到名字含「'+esc(r.prep.keyword)+'」的店，下面是其他縣市的店。</p>':'';
+    return lead+'<p class="imp-msg">'+((r.noMatch||r.noCity)?'相近的結果共 '+r.list.length+' 筆，請自己確認店名與分店：':(place?'在「'+esc(place)+'」附近找到 ':'找到 ')+r.list.length+' 筆店家／菜單來源，請確認店名與分店：')+'</p>'+warnings+'<ul class="imp-list">'+r.list.map(function(c,i){
       var dt=impDistText(c.dist),sub=esc(c.address||'')+(dt?(c.address?'・':'')+'<span class="imp-d">'+dt+'</span>':'');
       var url=impSafeUrl(c.url),external=c.src!=='dbd'&&c.src!=='nidin',label=external?'讀取菜單':'帶入';
       return '<li><div class="imp-m"><p class="imp-n"><span>'+esc(c.name)+'</span><span class="imp-src">'+esc(IMP_SRC[c.src]||'店家網站')+'</span>'+(c.best?'<span class="imp-best">最符合</span>':'')+'</p>'+(sub?'<p class="imp-a">'+sub+'</p>':'')+(external?'<p class="imp-a">'+esc(url?new URL(url).hostname:'')+'・請核對店家與價格</p>':'')+'</div><div class="imp-source-actions">'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">開啟來源 ↗</a>':'')+'<button type="button" class="btn sm" data-i="'+i+'" aria-label="'+label+' '+esc(c.name)+'（'+esc(IMP_SRC[c.src]||'店家網站')+'）">'+label+'</button></div></li>';
@@ -1502,10 +1689,14 @@ function impWire(root,h){ // h={sm,sa,pv,mp,isDefaultMenu}
   function find(){
     var q=iq.value.trim(),my=++seq;
     if(!q){busy(false);msg('請先貼上地圖、菜單連結、地址或店名',true);iq.focus();return;}
+    var cityEl=root.querySelector('#icity'),prep=impPrepare(q,cityEl?cityEl.value:'');
     busy(true);msg('正在查詢店家與多個菜單來源，請稍候…');
-    impFind(q).then(function(r){if(!live(my))return;last=r.list;ir.innerHTML=listHtml(r);if(last.length===1&&last[0].shop)prepareFacts(last[0].shop,last[0]).apply();busy(false);},
+    impFind(prep.send).then(function(r){if(!live(my))return;
+      if(prep.keyword){r.list=impOrganize(r.list,prep);r.prep=prep;r.noMatch=r.list.length>0&&!r.list.some(function(c){return c.matched;});r.noCity=!r.noMatch&&!!prep.city&&!r.list.some(function(c){return c.matched&&!c.cityMiss;});}
+      last=r.list;ir.innerHTML=listHtml(r);if(last.length===1&&last[0].shop)prepareFacts(last[0].shop,last[0]).apply();busy(false);},
       function(e){if(!live(my))return;busy(false);msg(esc(e&&e.imp?e.message:'找店時出了問題，請稍後再試'),true);});
   }
+  var cityPick=root.querySelector('#icity');if(cityPick){cityPick.value=impCityGet();cityPick.addEventListener('change',function(){impCitySet(cityPick.value);});}
   ib.addEventListener('click',find);
   iq.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();find();}}); // 不要觸發「儲存店家」
   ir.addEventListener('click',function(e){
@@ -1514,7 +1705,7 @@ function impWire(root,h){ // h={sm,sa,pv,mp,isDefaultMenu}
     var my=++seq;busy(true);b.textContent='讀取中…';
     impLoad(c).then(function(s){
       if(!live(my))return;
-      var text=menuTextFrom(s.cats),r=parseMenu(text);
+      var text=impDropTitleItems(menuTextFrom(s.cats),[s.name,c.name,s.title,s.menuName,IMP_SRC[c.src],(function(){try{return new URL(s.url||c.url).hostname;}catch(e){return '';}})()]),r=parseMenu(text);
       var facts=prepareFacts(s,c),fillMetadata=facts.apply,chg=facts.chg,keep=facts.keep;
       if(!r.count){
         fillMetadata();
@@ -1527,6 +1718,7 @@ function impWire(root,h){ // h={sm,sa,pv,mp,isDefaultMenu}
         if(!live(my))return;
         fillMetadata();
         h.sm.value=keepSharedLines(h.sm.value,text);h.sm.dispatchEvent(new Event('input',{bubbles:true}));
+        h.sm.dispatchEvent(new CustomEvent('lunch:menu-imported',{bubbles:true,detail:{text:text,hints:[s.tags,s.category,s.name,c.name].join(' ')}}));
         busy(false);b.textContent='帶入';
         var sourceUrl=impSafeUrl(s.url||c.url);
         msg('已帶入「'+esc(s.name||c.name)+'」'+r.cats.length+' 個分類、'+r.count+' 個品項（來源 '+IMP_SRC[c.src]+'）。'+(r.errors.length?'有 '+r.errors.length+' 行要手動修正（菜單框紅字）。':'')+(arr(s.warnings).length?'<br>提醒：'+arr(s.warnings).map(esc).join('；')+'<br>':'')+'請看預覽，沒問題再按「儲存店家」。'+(sourceUrl?'<br><a href="'+esc(sourceUrl)+'" target="_blank" rel="noopener noreferrer">核對原始菜單 ↗</a>':''));
@@ -1541,16 +1733,51 @@ function impWire(root,h){ // h={sm,sa,pv,mp,isDefaultMenu}
   });
 }
 
+// 2026-12-03 健檢 B-12：找出「用這家店、還沒截止、沒刪除」的團；自己能管的（自己開的，管理員全部）可以一起更新菜單
+function findOpenGroupsOfShop(sid){
+  var me=userId(),paths=['publicGroupIds'].concat(me?['userGroupIds/'+me,'ownerGroupIds/'+me]:[]),t=now();
+  return Promise.all(paths.map(function(p){return DB.get(p).catch(function(){return null;});})).then(function(parts){
+    var ids={};
+    parts.forEach(function(v){Object.keys(v||{}).forEach(function(k){var row=v[k]||{};if(!(Number(row.deadline)>0)||Number(row.deadline)>t)ids[k]=1;});});
+    return Promise.all(Object.keys(ids).map(function(gid){return DB.get('groups/'+gid).then(function(g){return {id:gid,group:g};}).catch(function(){return null;});}));
+  }).then(function(list){
+    var mine=[],others=0;
+    list.forEach(function(x){
+      var g=x&&x.group;if(!g||g.deleted||g.shopId!==sid||g.closed||groupClosed(g))return;
+      if(adminUser()||(g.ownerUserId&&g.ownerUserId===me))mine.push(x);else others++;
+    });
+    return {mine:mine,others:others};
+  });
+}
+function offerGroupMenuUpdate(sid){
+  return findOpenGroupsOfShop(sid).then(function(r){
+    var n=r.mine.length;
+    if(!n&&!r.others)return;
+    if(!n){toast('有 '+r.others+' 個進行中的團用這家店，但不是你開的，請開團的人到團管理頁按「更新成最新菜單」');return;}
+    var skipNote=r.others?'另外有 '+r.others+' 個不是你開的團，這次會略過，請開團的人自己更新。':'';
+    return ask({title:'有 '+n+' 個進行中的團用這家店，要一起更新菜單嗎？',body:'已點的訂單不會被改。'+skipNote,okText:'一起更新',cancelText:'先不要'}).then(function(ok){
+      if(!ok)return;
+      var done=0,same=0,failed=0;
+      // 逐團沿用「更新最新菜單」同一個函式（quiet＝不再逐團詢問）
+      return r.mine.reduce(function(chain,x){
+        return chain.then(function(){return syncGroupMenu(x.id,x.group,function(){return true;},false,{quiet:true}).then(function(u){if(u)done++;else same++;},function(){failed++;});});
+      },Promise.resolve()).then(function(){
+        toast('已更新 '+done+' 個團的菜單'+(same?'，'+same+' 個本來就是最新的':'')+(failed?'，'+failed+' 個沒更新成功，請到那個團的管理頁再試一次':''),!!failed&&!done);
+      });
+    });
+  });
+}
 function pageShopEdit(root,id){
   if(secureMode()&&id!=='new'&&!adminUser()){root.innerHTML='<div class="page">'+emptyBox('僅管理員可以編輯或刪除既有店家。')+'</div>';return;}
-  var isNew=id==='new',sid=isNew?DB.newId():id,cur=null,loaded=false,timer;
+  var isNew=id==='new',sid=isNew?DB.newId():id,cur=null,loaded=false,timer,guardOff=null;
+  function pageCleanup(){clearTimeout(timer);if(guardOff){guardOff();guardOff=null;}}
   root.innerHTML='<div class="page"><p class="muted">載入中…</p></div>';
   function build(){
     var s=cur||{name:'',address:'',phone:'',tags:'',hours:'',promos:'',menuText:DEFAULT_MENU},C=window.LunchShopContact;
     var q=parseHash().q,initialCuisines=isNew?[C.cuisineOf(q.cuisine).key]:C.cuisinesOf(s),initialCuisine=initialCuisines[0];
     var initialCategory=isNew?(initialCuisine==='drink'||q.category==='drink'?'drink':'meal'):shopCategory(s);
     root.innerHTML='<div class="page"><section><a class="backlink" href="#/shops">'+I('back',15)+'回店家清單</a><h1 class="ph">'+(isNew?'新增店家':'編輯店家')+'</h1></section><section class="card shop-menu-search" aria-label="找店家菜單">'+
-    '<div class="fld imp" role="group" aria-labelledby="iqL"><label id="iqL" for="iq">找店家菜單（選填）</label><div class="imp-row"><input id="iq" maxlength="2000" autocomplete="off" enterkeyhint="search" placeholder="店名、地址或菜單網址"><button type="button" class="btn" id="ib">找菜單</button></div><div id="ir" aria-live="polite"></div></div>'+
+    '<div class="fld imp" role="group" aria-labelledby="iqL"><label id="iqL" for="iq">找店家菜單<span class="imp-opt">選用・不保證找得到</span></label><p class="hint imp-hint">靠其他網站的公開資料，找不到時請用看照片或自己輸入。</p><div class="imp-row"><select id="icity" aria-label="城市">'+IMP_CITIES.map(function(c){return '<option value="'+esc(c,true)+'">'+esc(c)+'</option>';}).join('')+'</select><input id="iq" maxlength="2000" autocomplete="off" enterkeyhint="search" placeholder="店名、地址或菜單網址"><button type="button" class="btn" id="ib">找菜單</button></div><div id="ir" aria-live="polite"></div></div>'+
     '</section><div class="two"><section class="card"><form class="form" id="f" novalidate><div class="fld"><label for="sn">店名（必填）</label><input id="sn" value="'+esc(s.name)+'" maxlength="40" autocomplete="off"><p class="err" id="snE" role="alert" hidden>請輸入店名</p></div>'+
     '<fieldset class="fld shop-cuisine-picker" id="shopCuisine"><legend>店家分類（可複選）</legend><div class="shop-cuisine-options">'+C.cuisines.map(function(c){return '<label><input type="checkbox" name="shopCuisine" value="'+c.key+'"'+(initialCuisines.includes(c.key)?' checked':'')+'><span>'+I(c.icon,16)+'<span>'+c.label+'</span></span></label>';}).join('')+'</div><div class="fld" id="otherCuisineField" style="margin-top:10px"><label for="otherCuisine">其他分類說明（選填）</label><input id="otherCuisine" maxlength="20" value="'+esc(s.otherCuisine||'')+'" placeholder="例如 中式、素食"></div>'+(!isNew?'<button type="button" class="btn sm" id="saveCuisine">儲存分類</button><p class="hint" id="saveCuisineResult" aria-live="polite"></p>':'')+'</fieldset>'+
     '<fieldset class="fld shop-category-field"><legend>菜單類型</legend><div class="shop-category-choice"><label><input type="radio" name="shopCategory" value="meal"'+(initialCategory!=='drink'?' checked':'')+'><span>餐點</span></label><label><input type="radio" name="shopCategory" value="drink"'+(initialCategory==='drink'?' checked':'')+'><span>飲品</span></label></div></fieldset>'+
@@ -1559,8 +1786,9 @@ function pageShopEdit(root,id){
     '<div class="fld"><label for="sh">營業時間</label><textarea id="sh" rows="1" maxlength="2000">'+esc(s.hours||'')+'</textarea></div>'+
     C.editorHtml(s,esc)+
     '<fieldset class="fld shop-contact-editor shop-free-shipping"><legend>免運門檻（選填）</legend>'+freeShippingField('shopFreeShipping',s.freeShippingThreshold)+'</fieldset>'+
-    '<div class="fld"><label for="sm">菜單（一行一個品項）</label><p class="hint">{分類名稱} 開新分類；品名, 價格；品名, 價格, 停售。縮排兩格（或行首「- 」）的行是選項：群組名*: 選項, 選項+加價（有 * 必選單選，沒有 * 可不選、可複選）。選項寫在分類下面、第一個品項前，整個分類共用。品項或分類下一行縮排寫「※ 說明」，例如 ※ 夏季限定。✎ 開頭寫點餐備註框的提示字，例如 ✎ 不辣請先告知。</p><div class="insrow"><button type="button" class="btn sm" id="ins1">插入：飲料（尺寸／甜度／冰塊）</button><button type="button" class="btn sm" id="ins2">插入：便當客製（飯少／飯多／不要蔥／要切）</button></div><textarea id="sm" spellcheck="false" aria-describedby="smE">'+esc(s.menuText)+'</textarea><ul class="errlist" id="smE" role="alert"></ul></div>'+
-    '<p class="err" id="saveE" role="alert" hidden></p><div class="actions"><button type="submit" class="btn primary">儲存店家</button>'+(isNew?'':'<button type="button" class="btn danger" id="del">刪除店家</button>')+'</div></form></section>'+
+    '<div class="fld"><label for="sm">菜單（一行一個品項）</label><p class="hint">{分類名稱} 開新分類；品名, 價格；品名, 價格, 停售。縮排兩格（或行首「- 」）的行是選項：群組名*: 選項, 選項+加價（有 * 必選單選，沒有 * 可不選、可複選）。選項寫在分類下面、第一個品項前，整個分類共用。品項或分類下一行縮排寫「※ 說明」，例如 ※ 夏季限定。✎ 開頭寫點餐備註框的提示字，例如 ✎ 不辣請先告知。</p><div class="insrow"><button type="button" class="btn sm" id="ins1">插入：飲料（尺寸／甜度／冰塊）</button><button type="button" class="btn sm" id="ins2">插入：便當客製（飯少／飯多／不要蔥／要切）</button></div><textarea id="sm" spellcheck="false" aria-describedby="smE">'+esc(s.menuText)+'</textarea><ul class="errlist" id="smE" role="alert"></ul><p class="err" id="menuE" role="alert" hidden></p></div>'+
+    // 2026-12-03 健檢 H：固定在底部的列只留「儲存店家」，「刪除店家」放到編輯頁最底下，捲動時不會誤觸
+    '<p class="err" id="saveE" role="alert" hidden></p><div class="actions"><button type="submit" class="btn primary">儲存店家</button></div>'+(isNew?'':'<div class="shop-del-row"><button type="button" class="btn sm danger" id="del">刪除店家</button></div>')+'</form></section>'+
     '<section class="card pv"><h2 style="font-size:18px;font-weight:900">預覽</h2><div id="pv"></div><div id="mp" style="margin-top:14px"></div></section></div></div>';
     var sm=root.querySelector('#sm'),sa=root.querySelector('#sa'),cuisineField=root.querySelector('#shopCuisine');
     var hoursField=root.querySelector('#sh');hoursField.defaultValue=hoursField.value=s.hours||'';var initialHoursValue=hoursField.value,initialMenuText=sm.value;
@@ -1568,12 +1796,23 @@ function pageShopEdit(root,id){
     function cuisinePatch(){var keys=selectedCuisines();return {cuisines:keys,cuisine:keys[0],otherCuisine:keys.includes('other')?root.querySelector('#otherCuisine').value.trim():''};}
     function syncOtherCuisine(){root.querySelector('#otherCuisineField').hidden=!selectedCuisines().includes('other');}
     syncOtherCuisine();
+    function switchToDrink(why){
+      var radio=root.querySelector('input[name=shopCategory][value="drink"]');
+      if(!radio||radio.checked)return false;
+      radio.checked=true;radio.dispatchEvent(new Event('change',{bubbles:true}));
+      toast('已把菜單類型切成「飲品」（'+why+'），要改回餐點可以自己再選');return true;
+    }
     cuisineField.addEventListener('change',function(e){
       syncOtherCuisine();
-      if(!isNew||selectedCuisines().length!==1||e.target.name!=='shopCuisine'||!e.target.checked||e.target.value==='other')return;
-      var categoryRadio=root.querySelector('input[name=shopCategory][value="'+(e.target.value==='drink'?'drink':'meal')+'"]');
+      if(e.target.name!=='shopCuisine'||!e.target.checked)return;
+      // 2026-12-03 健檢 B-06：勾「飲料」一律自動切成飲品（新增、編輯都一樣），使用者可再手動切回
+      if(e.target.value==='drink'){switchToDrink('因為你勾了飲料');return;}
+      if(!isNew||selectedCuisines().length!==1||e.target.value==='other')return;
+      var categoryRadio=root.querySelector('input[name=shopCategory][value="meal"]');
       if(!categoryRadio.checked){categoryRadio.checked=true;categoryRadio.dispatchEvent(new Event('change',{bubbles:true}));}
     });
+    // 找菜單／看圖帶入後，店家看起來是飲料店就自動設成飲品（menu-vision.js、impWire 會送出 lunch:menu-imported）
+    sm.addEventListener('lunch:menu-imported',function(e){var d=e.detail||{};if(looksDrinkMenu(d.text,d.hints))switchToDrink('帶入的菜單看起來是飲料店');});
     var cuisineSave=root.querySelector('#saveCuisine');
     if(cuisineSave)cuisineSave.addEventListener('click',function(){
       if(cuisineSave.disabled)return;
@@ -1598,17 +1837,57 @@ function pageShopEdit(root,id){
     root.querySelector('#ins2').addEventListener('click',function(){insertAtCursor(sm,INS.bento);});
     function mp(){root.querySelector('#mp').innerHTML=sa.value.trim()?mapHtml(sa.value.trim()):'';}
     mp();sa.addEventListener('input',function(){clearTimeout(timer);timer=setTimeout(mp,700);});
-    impWire(root,{sm:sm,pv:pv,mp:mp,isDefaultMenu:function(v){v=String(v||'').trim();return !v||v===DEFAULT_MENU.trim();}});
+    impWire(root,{sm:sm,pv:pv,mp:mp,isDefaultMenu:isExampleMenu});
+    // 2026-12-03 健檢 A-09：改對（輸入）就清掉該欄的錯誤，菜單的錯誤也是
+    var form0=root.querySelector('#f');
+    form0.addEventListener('input',function(e){var t=e.target;if(t&&t.classList&&t.classList.contains('has-err')&&t.id!=='sm'&&!t.closest('.menu-editor')){clearFieldErr(t);if(t.id==='sn')root.querySelector('#snE').hidden=true;}});
+    sm.addEventListener('input',function(){
+      var menuE=root.querySelector('#menuE');if(menuE.hidden)return;
+      var r2=parseMenu(sm.value);
+      if(!r2.errors.length&&r2.cats.some(function(c){return c.items.some(function(it){return it.p>0;});})){menuE.hidden=true;var mb=root.querySelector('.menu-editor-details');if(mb)mb.classList.remove('has-err');}
+    });
+    // 2026-12-03 健檢 B-10：有沒存的修改，按站內連結離開前先問（不用 beforeunload）
+    var touched=false,snap0='',leaving=false;
+    function snapForm(){var o=[];form0.querySelectorAll('input,textarea,select').forEach(function(x){o.push((x.id||x.name||'')+'|'+(x.type==='checkbox'||x.type==='radio'?x.checked:x.value));});return o.join('\n');}
+    function shopDirty(){return touched&&!leaving&&snapForm()!==snap0;}
+    function firstTouch(e){if(touched||!e.isTrusted)return;snap0=snapForm();touched=true;}
+    [form0,root.querySelector('.shop-menu-search')].forEach(function(box){['pointerdown','keydown','focusin'].forEach(function(t){box.addEventListener(t,firstTouch,true);});});
+    function onLeaveClick(e){
+      if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||!shopDirty())return;
+      var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a||a.target==='_blank')return;
+      var h=a.getAttribute('href')||'';if(h.charAt(0)!=='#'||h===location.hash)return;
+      e.preventDefault();e.stopImmediatePropagation();
+      ask({title:'有還沒儲存的修改，要離開嗎？',body:'現在離開，剛剛改的內容不會存起來。',okText:'不存，離開',cancelText:'繼續編輯'}).then(function(ok){if(ok){leaving=true;location.hash=h;}});
+    }
+    document.addEventListener('click',onLeaveClick,true);
+    guardOff=function(){document.removeEventListener('click',onLeaveClick,true);};
     var contactEditor=C.bindEditor(root,s),shopForm=root.querySelector('#f'),shopSave=shopForm.querySelector('[type=submit]'),shopSaving=false;
     shopForm.addEventListener('submit',function(e){
       e.preventDefault();
       if(shopSaving)return;
       var name=root.querySelector('#sn').value.trim(),r=parseMenu(sm.value),saveE=root.querySelector('#saveE');
-      root.querySelector('#snE').hidden=!!name;saveE.hidden=true;
-      if(!name){root.querySelector('#sn').focus();return;}
-      if(r.errors.length){saveE.textContent='菜單有 '+r.errors.length+' 行格式不對（紅字），請先修正再儲存';saveE.hidden=false;sm.focus();return;}
-      var freeShippingThreshold=parseFreeShippingThreshold(root.querySelector('#shopFreeShipping').value);
-      if(!Number.isFinite(freeShippingThreshold)){saveE.textContent='免運門檻請填 0–1,000,000 的整數，或留白';saveE.hidden=false;root.querySelector('#shopFreeShipping').focus();return;}
+      // 2026-12-03 健檢 A-09：所有錯誤都顯示在出錯欄位正下方、框標紅，並捲到畫面上最上面那一個
+      saveE.hidden=true;
+      var first=null,nameEl=root.querySelector('#sn'),shipEl=root.querySelector('#shopFreeShipping'),menuBox=root.querySelector('.menu-editor-details'),menuE=root.querySelector('#menuE');
+      function note(el){if(el&&(!first||(first.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_PRECEDING)))first=el;}
+      [nameEl,shipEl].forEach(clearFieldErr);root.querySelector('#snE').hidden=true;menuE.hidden=true;menuBox&&menuBox.classList.remove('has-err');
+      if(!name){root.querySelector('#snE').hidden=false;nameEl.classList.add('has-err');nameEl.setAttribute('aria-invalid','true');note(nameEl);}
+      // 菜單：格式錯誤、欄位沒填好、至少一個有品名有價格的品項
+      var badField=window.LunchInterface&&window.LunchInterface.menuEditorInvalid?window.LunchInterface.menuEditorInvalid():null;
+      var menuMsg='';
+      if(r.errors.length)menuMsg='菜單有 '+r.errors.length+' 行格式不對（紅字），請先修正再儲存';
+      else if(!badField&&(isNew||sm.value!==initialMenuText)&&!r.cats.some(function(c){return c.items.some(function(it){return it.p>0;});}))menuMsg='至少要有一個品項（要有品名和價格）';
+      if(menuMsg||badField){
+        if(menuBox)menuBox.open=true;
+        if(menuMsg){menuE.textContent=menuMsg;menuE.hidden=false;}
+        if(menuBox&&(menuMsg||!badField))menuBox.classList.add('has-err');
+        note(badField||menuBox||sm);
+      }
+      var freeShippingThreshold=parseFreeShippingThreshold(shipEl.value);
+      if(!Number.isFinite(freeShippingThreshold)){fieldErr(shipEl,'免運門檻請填 0–1,000,000 的整數，或留白',shipEl.closest('label'));note(shipEl);}
+      var shopBox={textContent:'',hidden:true},contact=contactEditor.collect(shopBox);
+      if(!contact){var bad=document.activeElement;if(bad&&bad!==document.body&&shopForm.contains(bad)){fieldErr(bad,shopBox.textContent,bad.closest('label')&&bad.closest('label').contains(bad)?bad.closest('label'):null);note(bad);}else{saveE.textContent=shopBox.textContent;saveE.hidden=false;note(saveE);}}
+      if(first){var tgt=first;tgt.scrollIntoView({block:'center',behavior:'smooth'});if(tgt.focus)tgt.focus({preventScroll:true});return;}
       var stamp=now(),f={name:name,category:root.querySelector('input[name=shopCategory]:checked').value,address:sa.value.trim(),phone:root.querySelector('#sp').value.trim(),hours:root.querySelector('#sh').value,freeShippingThreshold:freeShippingThreshold,updatedAt:stamp};
       if(isNew||sm.value!==initialMenuText){
         f.menuText=sm.value;
@@ -1618,30 +1897,32 @@ function pageShopEdit(root,id){
       if(isNew||JSON.stringify(initialCuisines)!==JSON.stringify(categoryPatch.cuisines)||categoryPatch.otherCuisine!==(s.otherCuisine||''))Object.assign(f,categoryPatch);
       if(!isNew&&root.querySelector('#sh').value===initialHoursValue)delete f.hours;
       else f.closedDays='';
-      var contact=contactEditor.collect(saveE);if(!contact)return;
-      var delivery=C.deliveryPatch(shopForm,saveE);if(!delivery)return;
+      var delivery=C.deliveryPatch(shopForm,shopBox);if(!delivery)return;
       Object.assign(f,contact,delivery);
       shopSaving=true;shopSave.disabled=true;contactEditor.setSaving(true);
       Promise.resolve().then(function(){
         return isNew?DB.set('shops/'+sid,Object.assign({createdAt:stamp},f)):DB.update('shops/'+sid,f);
       }).then(function(){
         if(!shopForm.isConnected)return;
-        toast('店家已儲存');location.hash='#/shops';
+        leaving=true;toast('店家已儲存');
+        // 2026-12-03 健檢 B-12：菜單有改，而且有進行中的團用這家店 → 問要不要一起更新
+        var follow=(!isNew&&f.menuText!==undefined)?offerGroupMenuUpdate(sid).catch(function(){}):Promise.resolve();
+        return follow.then(function(){location.hash='#/shops';});
       }).catch(fail).finally(function(){shopSaving=false;shopSave.disabled=false;contactEditor.setSaving(false);});
     });
     var del=root.querySelector('#del');
     if(del)del.addEventListener('click',function(){
       ask({title:'刪除「'+s.name+'」？',body:'店家會從清單隱藏；已經開出去的團不受影響。',okText:'刪除',danger:true}).then(function(ok){
-        if(ok)DB.update('shops/'+sid,{deleted:true,updatedAt:now()}).then(function(){toast('店家已刪除');location.hash='#/shops';}).catch(fail);
+        if(ok)DB.update('shops/'+sid,{deleted:true,updatedAt:now()}).then(function(){leaving=true;toast('店家已刪除');location.hash='#/shops';}).catch(fail);
       });
     });
   }
-  if(isNew){build();return function(){clearTimeout(timer);};}
+  if(isNew){build();return pageCleanup;}
   DB.get('shops/'+sid).then(function(v){
     if(!v||v.deleted){root.innerHTML='<div class="page">'+emptyBox('找不到這家店，可能已經被刪除。','<br><a class="btn primary" href="#/shops">回店家清單</a>')+'</div>';return;}
     cur=v;build();
   }).catch(fail);
-  return function(){clearTimeout(timer);};
+  return pageCleanup;
 }
 
 /* ---------- 開團 ---------- */
@@ -1733,33 +2014,39 @@ function pageNew(root,q){
       syncStatus();
     };
     ['#gd','#gm'].forEach(function(selector){
-      ['input','change'].forEach(function(event){root.querySelector(selector).addEventListener(event,function(){syncShopOptions();syncTitle();});});
+      ['input','change'].forEach(function(event){root.querySelector(selector).addEventListener(event,function(){clearFieldErr(root.querySelector('#gd'));clearFieldErr(root.querySelector('#gm'));syncShopOptions();syncTitle();});});
     });
+    ['input','change'].forEach(function(event){root.querySelector('#gfs').addEventListener(event,function(){clearFieldErr(root.querySelector('#gfs'));});});
     form.addEventListener('submit',function(e){
       e.preventDefault();
       if(busy)return;
       var fE=root.querySelector('#fE');fE.hidden=true;
+      // 2026-12-03 健檢 A-09：錯誤顯示在出錯欄位正下方、框標紅、自動捲過去；改對後消失
+      var rowDl=root.querySelector('.row2'),gdEl=root.querySelector('#gd'),gmEl=root.querySelector('#gm'),gfsEl=root.querySelector('#gfs');
+      [gdEl,gmEl,gfsEl].forEach(clearFieldErr);
+      function showAt(el,msg,after){fieldErr(el,msg,after);if(el===gmEl)gdEl.classList.add('has-err');if(el.scrollIntoView)el.scrollIntoView({block:'center',behavior:'smooth'});el.focus({preventScroll:true});}
       var selected=gs.value,sh=shops[selected];
       var owner=(goSel.value===OWNER_OTHER?goIn.value:goSel.value).trim(),title=gt.value.trim()||defTitle(sh&&sh.name);
       var dls=parseDT(root.querySelector('#gd').value,root.querySelector('#gm').value);
       root.querySelector('#goE').hidden=!!owner;
       function er(m){fE.textContent=m;fE.hidden=false;}
       if(!owner){root.querySelector('#go').focus();return;}
-      if(isNaN(dls)){er('請選好截止日期與時間');return;}
-      if(dls<=now()){er('截止時間已經過了，請選之後的時間');return;}
+      if(isNaN(dls)){showAt(gmEl,'請選好截止日期與時間',rowDl);return;}
+      if(dls<=now()){showAt(gmEl,'截止時間已經過了，請選之後的時間',rowDl);return;}
       if(!sh||sh.deleted){syncStatus();return;}
 
-      var freeShippingThreshold=parseFreeShippingThreshold(root.querySelector('#gfs').value);
-      if(!Number.isFinite(freeShippingThreshold)){er('免運門檻請填 0–1,000,000 的整數，或留白');root.querySelector('#gfs').focus();return;}
+      var freeShippingThreshold=parseFreeShippingThreshold(gfsEl.value);
+      if(!Number.isFinite(freeShippingThreshold)){showAt(gfsEl,'免運門檻請填 0–1,000,000 的整數，或留白',gfsEl.closest('.fld-ship'));return;}
+      if(gfsEl.value.trim()!==String(freeShippingThreshold)&&freeShippingThreshold>0)gfsEl.value=String(freeShippingThreshold);
       var audience;try{audience=audiencePicker.value();}catch(error){er(error.message);return;}
       busy=true;gs.disabled=true;syncStatus();
       DB.get('shops/'+selected).then(function(latest){
         if(!alive)return;
         if(latest)shops[selected]=latest;else delete shops[selected];
         syncShopOptions();
-        if(deadlineValue()!==dls){er('截止日期或時間已變更，請確認後重新送出。');return;}
+        if(deadlineValue()!==dls){showAt(gmEl,'截止日期或時間已變更，請確認後重新送出。',rowDl);return;}
         if(!latest||latest.deleted){er(availabilityMessage(latest,dls));return;}
-        if(dls<=now()){er('截止時間已經過了，請選之後的時間');return;}
+        if(dls<=now()){showAt(gmEl,'截止時間已經過了，請選之後的時間',rowDl);return;}
         var menu=parseMenu(latest.menuText);
         if(!menu.count){er('這家店還沒有菜單，請先到店家頁補上品項');return;}
         var gid=DB.newId(),now2=now();
@@ -1787,7 +2074,9 @@ function pageNew(root,q){
 }
 
 /* Update only the group's menu snapshot; submitted orders retain their original prices and choices. */
-function syncGroupMenu(gid,baseline,active,hasCart){
+// 2026-12-03 健檢 B-12：opts.quiet＝批次更新用，不再逐團跳確認、已是最新也不提示（確認由呼叫端一次問完）
+function syncGroupMenu(gid,baseline,active,hasCart,opts){
+  opts=opts||{};
   var shopId=baseline.shopId,signature=menuSig(baseline.shop&&baseline.shop.menu);
   if(!shopId)return Promise.reject(new Error('這個團沒有對應的店家，無法更新菜單'));
   return DB.get('shops/'+shopId).then(function(shop){
@@ -1796,8 +2085,9 @@ function syncGroupMenu(gid,baseline,active,hasCart){
     var next=parseMenu(shop.menuText);
     if(!next.count)throw new Error('店家菜單是空的，沒有更新');
     if(next.errors.length)throw new Error('店家菜單有格式錯誤，請先修正再更新');
-    if(menuSig(next.cats)===signature){toast('這團已經是店家最新的菜單');return false;}
-    return ask({title:'更新最新菜單？',body:'新菜單共 '+next.count+' 項。已送出的訂單與金額不變，停售設定會依品名保留。'+(hasCart?'目前尚未送出的購物車會清空。':''),okText:'更新菜單',cancelText:'先不要'}).then(function(ok){
+    if(menuSig(next.cats)===signature){if(!opts.quiet)toast('這團已經是店家最新的菜單');return false;}
+    var confirmed=opts.quiet?Promise.resolve(true):ask({title:'更新最新菜單？',body:'新菜單共 '+next.count+' 項。已送出的訂單與金額不變，停售設定會依品名保留。'+(hasCart?'目前尚未送出的購物車會清空。':''),okText:'更新菜單',cancelText:'先不要'});
+    return confirmed.then(function(ok){
       if(!ok||!active())return false;
       return Promise.all([DB.get('shops/'+shopId),DB.get('groups/'+gid)]).then(function(v){
         if(!active())return false;
@@ -1818,6 +2108,8 @@ function syncGroupMenu(gid,baseline,active,hasCart){
 /* ---------- 點餐頁 ---------- */
 function pageGroup(root,gid){
   var group=null,orders={},got=false,built=false,lastClosed=null,editingId=null,submitting=false,retryOrderId=null,pageAlive=true;
+  // 2026-12-03 健檢 D-02／D-04／D-12：保留起來的購物車、正在詢問中、手機已送出訂單是否展開
+  var stash=null,asking=false,mineOpen=false;
   var minePaid={},minePaidOff={},paymentOrderId='';
   var menu=[],itemIdx={},cart=[],closePicker=null,closeSuccessDialog=null,menuEl,linesEl;
   root.innerHTML='<div class="page"><p class="muted">載入中…</p></div>';
@@ -1833,7 +2125,7 @@ function pageGroup(root,gid){
   function addLine(l){var k=lineKey(l);for(var i=0;i<cart.length;i++){if(lineKey(cart[i])===k){cart[i].qty=Math.min(99,cart[i].qty+l.qty);return;}}cart.push(l);}
   var builtSig='',menuStale=false,menuBusy=false;
   function build(){
-    built=true;menu=menuOf(group.shop);itemIdx={};cart=[];builtSig=menuSig(group.shop&&group.shop.menu);menuStale=false;
+    built=true;cartLoaded=false;menu=menuOf(group.shop);itemIdx={};cart=[];builtSig=menuSig(group.shop&&group.shop.menu);menuStale=false;
     var s=group.shop,html='',tabs='',C=window.LunchShopContact,shopPhone=C.phoneHtml(s.phone,esc,false);
     menu.forEach(function(cat,ci){
       tabs+='<button type="button" class="tab" data-t="'+ci+'">'+esc(menuCategoryLabel(cat.c))+'</button>';
@@ -1848,13 +2140,14 @@ function pageGroup(root,gid){
     root.innerHTML='<div class="wrap'+(promoLines.length?' hp':'')+'" id="wrap">'+
     '<section class="group" id="gCard"></section>'+
     (promoLines.length?'<section class="promos" aria-label="店家優惠活動">'+promoLines.map(function(t){return '<div class="promo"><span class="badge">活動</span><span>'+esc(t)+'</span></div>';}).join('')+'</section>':'')+
-    '<section class="mine" id="mine" hidden><h2>你已送出的訂單</h2><div class="olist" id="mineL"></div></section>'+
+    '<section class="mine" id="mine" hidden><button type="button" class="mine-toggle" id="mineToggle" aria-expanded="false" aria-controls="mineL"></button><h2>你已送出的訂單</h2><div class="olist" id="mineL"></div></section>'+
     '<div class="side"><section class="shop"><h2>店家資訊</h2><p class="sname">'+I(C.cuisineOf(s.cuisine).icon,18)+esc(s.name)+'</p><ul class="info">'+(s.hours?'<li>'+I('clock')+'<span>營業時間 '+esc(s.hours)+'</span></li>':'')+(s.address?'<li>'+I('pin')+'<span>'+esc(s.address)+'</span></li>':'')+(shopPhone?'<li>'+I('phone')+shopPhone+'</li>':'')+'</ul>'+shopDeliveryHtml(s)+C.contactHtml(s,esc,{hideMap:true})+mapHtml(s.address,s.mapsUrl)+'</section>'+
-    '<section class="cart" id="cart" aria-label="購物車"><div class="cart-body"><div class="cart-pad"><h2>你的訂單</h2><div class="editing" id="editing" hidden><span>正在修改「<b id="editWho"></b>」的訂單</span><button type="button" class="btn sm" id="editCancel">不改了</button></div><div class="closedmsg" id="closedMsg" hidden>這個團已截止，不能再點餐或修改。</div><ul class="lines" id="lines"></ul><div class="sum"><span>已點 <b id="n">0</b> 份　合計</span><b id="total">$0</b></div><div class="field"><label for="uname">你的名字</label><input id="uname" type="text" autocomplete="off" maxlength="20" placeholder="請輸入名字" aria-describedby="nameErr"><p class="err" id="nameErr" role="alert" hidden>請輸入你的名字</p></div><p class="err" id="cartErr" role="alert" hidden style="margin-bottom:10px">還沒有點任何餐點</p><button type="button" class="submit" id="submit">送出訂單</button></div></div><button type="button" class="cart-bar" id="bar" aria-expanded="false" aria-controls="cart"><span>已點 <b id="nBar">0</b> 份</span><span>合計 <b id="totBar">$0</b></span>'+I('chev',20).replace('<svg ','<svg class="chev" ')+'</button></section></div>'+
+    '<section class="cart" id="cart" aria-label="購物車"><div class="cart-body"><div class="cart-pad"><h2>你的訂單</h2><div class="editing" id="editing" hidden><span>正在修改「<b id="editWho"></b>」的<span id="editNth"></span>訂單</span><button type="button" class="btn sm" id="editCancel">不改了</button></div><div class="closedmsg" id="closedMsg" hidden>這個團已截止，不能再點餐或修改。</div><ul class="lines" id="lines"></ul><div class="sum"><span>已點 <b id="n">0</b> 份　合計</span><b id="total">$0</b></div><div class="field"><label for="uname">你的名字</label><input id="uname" type="text" autocomplete="off" maxlength="20" placeholder="請輸入名字" aria-describedby="nameErr"><p class="err" id="nameErr" role="alert" hidden>請輸入你的名字</p></div><p class="err" id="cartErr" role="alert" hidden style="margin-bottom:10px">還沒有點任何餐點</p><button type="button" class="submit" id="submit">送出訂單</button></div></div><div class="cart-barrow"><button type="button" class="cart-bar" id="bar" aria-expanded="false" aria-controls="cart"><span>已點 <b id="nBar">0</b> 份</span><span>合計 <b id="totBar">$0</b></span>'+I('chev',20).replace('<svg ','<svg class="chev" ')+'</button><button type="button" class="barsubmit" id="barSubmit" hidden>送出訂單</button></div></section></div>'+
     '<section class="menu"><div class="menu-heading"><h2>菜單</h2><button type="button" class="btn sm" id="syncMenu"'+(canManageGroup()?'':' hidden')+'>更新最新菜單</button></div><nav class="tabs" id="tabs" aria-label="菜單分類">'+tabs+'</nav><div id="menu">'+html+'</div></section>'+
     '<section class="all" id="all"><div class="all-top"><h2 class="all-head" id="allTitle">大家點了什麼（<span id="allN">0</span> 人）</h2><button type="button" class="all-close" data-all-close aria-label="關閉">×</button></div><div class="olist" id="allL"></div></section></div>';
     $('#uname').value=currentUser?currentUser.name||currentUser.displayName||'':LS.get(K.name,'');if(currentUser){if(window.LunchTraditional)$('#uname').value=window.LunchTraditional($('#uname').value);$('#uname').readOnly=true;$('#uname').closest('.field').hidden=true;}
     wire();
+    restoreCart();
   }
   function update(){
     var n=0,t=0,dis=menuBusy||groupClosed(group)||!mayJoinGroup(group);
@@ -1863,11 +2156,12 @@ function pageGroup(root,gid){
     cart.forEach(function(l,i){
       var sub=unitOf(l)*l.qty,st=sold(l.ik);n+=l.qty;t+=sub;
       var itemLabel=esc(lineLabel(l));
-      h+='<li><div class="lt">'+itemLabel+' ×'+l.qty+(st?' <span class="stopped">（已停售）</span>':'')+(l.note?'<span class="lo">備註：'+esc(l.note)+'</span>':'')+'</div><div class="lsub">'+money(sub)+'</div><div class="lc"><button type="button" class="q-btn" data-cm="-" data-ci="'+i+'" aria-label="減少 '+itemLabel+'"'+(dis||l.qty<=1?' disabled':'')+'>'+I('minus')+'</button><span class="ln">'+l.qty+'</span><button type="button" class="q-btn plus" data-cm="+" data-ci="'+i+'" aria-label="增加 '+itemLabel+'"'+(dis?' disabled':'')+'>'+I('plus')+'</button>'+
+      h+='<li><div class="lt">'+lineHtml(l,' ×'+l.qty+(st?' <span class="stopped">（已停售）</span>':''))+(l.note?'<span class="lo">備註：'+esc(l.note)+'</span>':'')+'</div><div class="lsub">'+money(sub)+'</div><div class="lc"><button type="button" class="q-btn" data-cm="-" data-ci="'+i+'" aria-label="減少 '+itemLabel+'"'+(dis||l.qty<=1?' disabled':'')+'>'+I('minus')+'</button><span class="ln">'+l.qty+'</span><button type="button" class="q-btn plus" data-cm="+" data-ci="'+i+'" aria-label="增加 '+itemLabel+'"'+(dis?' disabled':'')+'>'+I('plus')+'</button>'+
         '<button type="button" class="btn sm ledit" data-cm="edit" data-ci="'+i+'" aria-haspopup="dialog" aria-label="修改 '+itemLabel+'"'+(dis||st||menuStale?' disabled':'')+'>修改</button><button type="button" class="btn sm ldel" data-cm="x" data-ci="'+i+'" aria-label="刪除 '+itemLabel+'"'+(dis?' disabled':'')+'>刪除</button></div></li>';
     });
     linesEl.innerHTML=h;
     $('#n').textContent=n;$('#nBar').textContent=n;$('#total').textContent=money(t);$('#totBar').textContent=money(t);
+    syncBarSubmit(n);saveCart();
     var progress=$('#freeShippingProgress');if(progress)progress.innerHTML=freeShippingHtml(group,orders,false);
     Array.prototype.forEach.call(menuEl.querySelectorAll('.item'),function(el){var ik=el.getAttribute('data-ik'),qty=cart.filter(function(l){return l.ik===ik;}).reduce(function(sum,l){return sum+l.qty;},0);el.classList.toggle('picked',qty>0);var badge=el.querySelector('.item-count');if(badge){badge.hidden=!qty;badge.textContent='已選 '+qty;}});
     return n;
@@ -1880,10 +2174,39 @@ function pageGroup(root,gid){
       Array.prototype.forEach.call(el.querySelectorAll('button'),function(b){b.disabled=so||closed;});
     });
   }
-  function resetCart(){cart=[];update();}
+  function resetCart(){cart=stash||[];stash=null;update();}
+  // 2026-12-03 健檢 D-03：手機深色條上直接放「送出訂單」（跟展開後那顆同一個，狀態與文字同步）
+  function syncBarSubmit(n){
+    var b=$('#barSubmit'),s=$('#submit');if(!b||!s)return;
+    b.hidden=!(n>0);b.textContent=s.textContent;b.disabled=s.disabled;
+  }
+  // 2026-12-03 健檢 D-10：沒送出的購物車依「團＋使用者」暫存在這台裝置，重新整理會還原
+  var cartLoaded=false;
+  function cartKey(){return 'lunch_cart_v1_'+gid+'_'+(userId()||'guest');}
+  function clearSavedCart(){try{localStorage.removeItem(cartKey());}catch(e){}}
+  function saveCart(){
+    if(!cartLoaded||editingId||!group)return;
+    if(!cart.length||group.deleted||groupClosed(group)){clearSavedCart();return;}
+    LS.set(cartKey(),{at:Date.now(),lines:cart.map(function(l){return {ik:l.ik,cat:l.cat,item:l.item,base:l.base,options:l.options,note:l.note||'',qty:l.qty};})});
+  }
+  function restoreCart(){
+    cartLoaded=true;
+    var v=LS.get(cartKey(),null);if(!v||!Array.isArray(v.lines)||!v.lines.length)return;
+    if(groupClosed(group)||!mayJoinGroup(group)){clearSavedCart();return;}
+    var back=[];
+    v.lines.forEach(function(l){
+      var ref=l&&typeof l.ik==='string'?itemIdx[l.ik]:null;
+      if(!ref||ref.it.n!==l.item||!Array.isArray(l.options)||!(Number(l.base)>=0))return;
+      var opts=l.options.map(function(o){return {group:String(o.group),choice:String(o.choice),add:Number(o.add)||0};});
+      back.push({ik:l.ik,cat:ref.cat,item:l.item,base:Number(l.base),options:opts,note:String(l.note||'').slice(0,200),qty:Math.max(1,Math.min(99,Number(l.qty)||1))});
+    });
+    if(!back.length){clearSavedCart();return;}
+    cart=back;update();
+    toast('已還原你上次沒送出的 '+back.length+' 項餐點');
+  }
   function setEditing(o){
-    editingId=o?o.id:null;$('#editing').hidden=!o;if(o)$('#editWho').textContent=o.name;
-    $('#submit').textContent=o?'更新訂單':'送出訂單';
+    editingId=o?o.id:null;$('#editing').hidden=!o;if(o){$('#editWho').textContent=o.name;var mn=myOrderList(),ni=mn.findIndex(function(x){return x.id===o.id;});$('#editNth').textContent=(mn.length>1&&ni>=0)?'第 '+(ni+1)+' 張':'';}// 2026-12-03 健檢 D-08：同一人有兩張以上時寫出正在改第幾張
+    $('#submit').textContent=o?'更新訂單':'送出訂單';syncBarSubmit(cart.length);
   }
   function findIk(cat,name){
     var exact=[],byName=[];
@@ -1899,13 +2222,11 @@ function pageGroup(root,gid){
     });
     update();$('#cart').classList.toggle('open',true);$('#bar').setAttribute('aria-expanded','true');
     if(!mounted()||groupClosed(group)||!mayJoinGroup(group)||menuStale)return;
-    if(cart.length===1&&!sold(cart[0].ik)){
-      var button=linesEl.querySelector('[data-cm="edit"]');
-      if(button&&!button.disabled){openPicker(cart[0].ik,button,cart[0]);return;}
-    }
-    if(cart.length>1)toast('點品項旁的「修改」，改好後按「更新訂單」');
+    // 2026-12-03 健檢 D-08：桌機手機一樣，整張訂單載入購物車，不再自動跳出第一個品項的視窗
+    if(!stash)clearSavedCart();
+    toast('點品項旁的「修改」，改好後按「更新訂單」');
   }
-  function itemsHtml(o){return '<ul>'+arr(o.items).map(function(it){return '<li><span>'+esc(lineLabel(it))+' ×'+it.qty+(it.note?'<span class="lnote">備註：'+esc(it.note)+'</span>':'')+'</span><span>'+money(lineTotal(it))+'</span></li>';}).join('')+'</ul>';}
+  function itemsHtml(o){return '<ul>'+arr(o.items).map(function(it){return '<li><span class="ob-t">'+lineHtml(it,' ×'+it.qty)+(it.note?'<span class="lnote">備註：'+esc(it.note)+'</span>':'')+'</span><span>'+money(lineTotal(it))+'</span></li>';}).join('')+'</ul>';}
 
   function showOrderSuccessDialog(wasEdit, orderName, quantity, total, department){
     if(closeSuccessDialog)closeSuccessDialog();
@@ -1943,7 +2264,7 @@ function pageGroup(root,gid){
     overlay.querySelector('[data-success-view]').addEventListener('click',function(){
       close();
       var mine=$('#mine');
-      if(mine&&!mine.hidden)mine.scrollIntoView({behavior:'smooth',block:'start'});
+      if(mine&&!mine.hidden){mineOpen=true;mine.classList.add('is-open');var mt=$('#mineToggle');if(mt)refresh();mine.scrollIntoView({behavior:'smooth',block:'start'});}
     });
     overlay.querySelector('[data-success-close]').addEventListener('click',close);
     overlay.addEventListener('click',function(e){if(e.target===overlay)close();});
@@ -1988,9 +2309,9 @@ function pageGroup(root,gid){
   function syncMenu(){
     if(menuBusy||submitting||!mounted()||!canManageGroup())return;
     menuBusy=true;refresh();
-    syncGroupMenu(gid,group,function(){return mounted()&&canManageGroup();},cart.length>0||!!editingId).then(function(updated){
+    syncGroupMenu(gid,group,function(){return mounted()&&canManageGroup();},cart.length>0||!!editingId||!!stash).then(function(updated){
       if(!updated||!mounted())return;
-      group=updated;setEditing(null);retryOrderId=null;
+      group=updated;setEditing(null);stash=null;retryOrderId=null;
       if(closePicker)closePicker();
       if(scrollOff){scrollOff();scrollOff=null;}
       build();refresh();toast('菜單已更新');
@@ -2001,7 +2322,7 @@ function pageGroup(root,gid){
     var bill=settlement(orders,group).orders[o.id],p=minePaid[o.id];
     if(isCollectionPayer(group,o))return 'ok';
     if(!bill||bill.due<=0)return 'none';
-    var received=bill.lineDues.reduce(function(sum,n,i){return sum+(p&&p[i]===true?Number(n):0);},0);
+    var received=receivedAmount(group,o.id,o,bill,p);
     return received>=bill.due?'ok':received>0?'part':'none';
   }
   function syncMinePaid(mine){
@@ -2020,12 +2341,29 @@ function pageGroup(root,gid){
       paidPath:'paid/'+gid+'/'+oid,lineCount:arr(o.items).length
     });
   }
+  // 2026-12-03 健檢 D-13：自己在本團的訂單，一律「舊的在上、新的在下」（依送出時間；同時間依編號）
+  function myOrderList(){
+    var mineIds=myOrders(gid).slice();if(userId())Object.keys(orders).forEach(function(k){if(orders[k].userId===userId()&&mineIds.indexOf(k)<0)mineIds.push(k);});
+    return mineIds.map(function(k){var o=orders[k];if(o){o.id=k;}return o;}).filter(function(o){return o&&mayEditOrder(gid,o.id,o);}).sort(function(a,b){return (Number(a.createdAt)||0)-(Number(b.createdAt)||0)||(a.id<b.id?-1:a.id>b.id?1:0);});
+  }
+  function sentText(ms){
+    var d=new Date(Number(ms)||0),t=new Date(now()),hm=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
+    return (d.toDateString()===t.toDateString()?'':(d.getMonth()+1)+'/'+d.getDate()+' ')+hm+' 送出';
+  }
+  function orderMetaHtml(o,i,n){return '<p class="ob-meta">'+(n>1?'<b>第 '+(i+1)+' 張</b>・':'')+esc(sentText(o.createdAt))+'</p>';}
+  // 2026-12-03 健檢 D-04：這張訂單團主已經標過收款（不能再加品項）。付款人自己的單沒有收款標記
+  function orderHasReceived(o){
+    if(isCollectionPayer(group,o))return false;
+    var bill=settlement(orders,group).orders[o.id];
+    return receivedAmount(group,o.id,o,bill,minePaid[o.id])>0;
+  }
   function refresh(){
     var closed=groupClosed(group);lastClosed=closed;
     $('#gCard').className='group'+(closed?' ended':'');
     var live=liveOrders(orders),qn=live.reduce(function(s,o){return s+arr(o.items).reduce(function(a,it){return a+(Number(it.qty)||0);},0);},0);
-    $('#gCard').innerHTML='<p class="eyebrow">'+(closed?'已截止的團購':'進行中的團購')+'</p><h1>'+esc(group.title)+'</h1><ul class="meta"><li>'+I('user')+'負責人 '+esc(group.owner)+'</li><li>'+I('clock')+esc(fmtDeadline(group.deadline))+' 截止・<b id="left"></b></li><li>'+I('people')+'已有 '+peopleCount(orders)+' 人訂購・'+qn+' 份<button type="button" class="all-open" data-all-open aria-haspopup="dialog" aria-controls="all" title="看大家點了什麼">'+I('list',14)+'清單</button></li></ul><div class="share-row" style="margin:12px 0"><input id="shareUrl" readonly value="'+esc(shareUrl(gid))+'" aria-label="團購分享連結"><button type="button" class="btn" id="copyLink">'+I('link')+'複製團購連結</button>'+(canManageGroup()?'<a class="btn primary" href="#/g/'+esc(gid)+'/admin" aria-label="管理此團購">管理</a>':'')+'</div><div id="freeShippingProgress" aria-live="polite"></div>';
-    wireShare($('#gCard'),gid,group.title);
+    $('#gCard').innerHTML='<p class="eyebrow">'+(closed?'已截止的團購':'進行中的團購')+'</p><h1>'+esc(group.title)+'</h1><ul class="meta"><li>'+I('user')+'負責人 '+esc(group.owner)+'</li><li>'+I('clock')+esc(fmtDeadline(group.deadline))+' 截止・<b id="left"></b></li><li>'+I('people')+'已有 '+peopleCount(orders)+' 人訂購・'+qn+' 份<button type="button" class="all-open" data-all-open aria-haspopup="dialog" aria-controls="all" title="看大家點了什麼">'+I('list',14)+'清單</button></li></ul><div class="share-row" style="margin:12px 0"><input id="shareUrl" readonly value="'+esc(shareUrl(gid))+'" aria-label="團購分享連結"><button type="button" class="btn" id="copyLink">'+I('link')+'複製團購連結</button>'+(canManageGroup()?'<a class="btn primary" href="#/g/'+esc(gid)+'/admin" aria-label="管理此團購">管理</a>':'')+'</div><div id="freeShippingProgress" aria-live="polite"></div>'+(mayJoinGroup(group)?'':'<p class="notlisted" role="status">你不在這個團的名單內，想參加請聯絡團主 '+esc(group.owner||'')+'</p>');
+    var menuSec=$('.menu');if(menuSec)menuSec.classList.toggle('is-locked',!mayJoinGroup(group));
+    wireShare($('#gCard'),gid,group.title,function(){return group;});
     // 2026-11-23 團主換了菜單：這頁還是舊菜單，提示重新整理（送出也會擋）
     if(menuStale){$('#gCard').insertAdjacentHTML('beforeend','<div class="menu-stale"><span>店家菜單剛更新了，重新整理後就會看到新菜單'+(cart.length?'，購物車要重新點':'')+'</span><button type="button" class="btn sm primary" data-menu-reload>重新整理</button></div>');$('#gCard [data-menu-reload]').addEventListener('click',function(){location.reload();});}
     tickText();
@@ -2036,12 +2374,16 @@ function pageGroup(root,gid){
     $('#submit').textContent=closed?'已截止':(!mayJoinGroup(group)?'未列入參加名單':(editingId?'更新訂單':'送出訂單'));
     $('#closedMsg').textContent=closed?'這個團已截止，不能再點餐或修改。':'本團僅開放指定會員，你尚未列入本團參加名單。';
     $('#closedMsg').hidden=!closed&&mayJoinGroup(group);
+    if(closed||group.deleted)clearSavedCart();
     if(editingId&&!mayEditOrder(gid,editingId,orders[editingId])){setEditing(null);resetCart();}
-    var mineIds=myOrders(gid).slice();if(userId())Object.keys(orders).forEach(function(k){if(orders[k].userId===userId()&&mineIds.indexOf(k)<0)mineIds.push(k);});
-    var mine=mineIds.map(function(k){var o=orders[k];if(o){o.id=k;}return o;}).filter(function(o){return o&&mayEditOrder(gid,o.id,o);});
+    var mine=myOrderList();
     syncMinePaid(mine);
     $('#mine').hidden=!mine.length;
-    $('#mineL').innerHTML=mine.map(function(o){var self=isCollectionPayer(group,o),received=minePaidStatus(o)==='ok';return '<div class="ob"><div class="order-sent-badge"><span class="order-sent-check" aria-hidden="true">'+I('check',16)+'</span><span>已成功送出</span>'+(received?'':'<small>尚不代表已付款</small>')+'</div><div class="oh"><span>'+esc(o.name)+orderDepartmentHtml(o.department)+'</span><span>'+money(orderTotal(o))+'</span></div>'+itemsHtml(o)+'<div class="actions">'+(self?'<button type="button" class="btn sm pay-open is-paid" disabled>付款人</button>':canPay(o)?(received?'<button type="button" class="btn sm pay-open is-paid" disabled>已收款</button>':'<button type="button" class="btn sm primary pay-open" data-pay="'+esc(o.id)+'">付款</button>'):'')+'<button type="button" class="btn sm" data-edit="'+esc(o.id)+'"'+(dis?' disabled':'')+'>修改</button><button type="button" class="btn sm danger" data-cancel="'+esc(o.id)+'"'+((closed||menuBusy)?' disabled':'')+'>取消</button></div></div>';}).join('');
+    // 2026-12-03 健檢 D-12：手機（≤768px）已送出的訂單收成一行摘要，點開才看全部（桌機 CSS 不顯示這一行）
+    var mineEl=$('#mine'),mineSum=mine.reduce(function(a,o){return a+orderTotal(o);},0);
+    mineEl.classList.toggle('is-open',mineOpen);
+    var sumBtn=$('#mineToggle');if(sumBtn){sumBtn.setAttribute('aria-expanded',String(mineOpen));sumBtn.innerHTML='<span>你已送出 '+mine.length+' 張・合計 '+money(mineSum)+'</span><span class="mt-act">'+(mineOpen?'收起':'展開')+'</span>';}
+    $('#mineL').innerHTML=mine.map(function(o){var self=isCollectionPayer(group,o),received=minePaidStatus(o)==='ok';return '<div class="ob"><div class="order-sent-badge"><span class="order-sent-check" aria-hidden="true">'+I('check',16)+'</span><span>已成功送出</span>'+(received?'':'<small>尚不代表已付款</small>')+'</div><div class="oh"><span>'+esc(o.name)+orderDepartmentHtml(o.department)+'</span><span>'+money(orderTotal(o))+'</span></div>'+orderMetaHtml(o,mine.indexOf(o),mine.length)+itemsHtml(o)+'<div class="actions">'+(self?'<button type="button" class="btn sm pay-open is-paid" disabled>付款人</button>':canPay(o)?(received?'<button type="button" class="btn sm pay-open is-paid" disabled>已收款</button>':'<button type="button" class="btn sm primary pay-open" data-pay="'+esc(o.id)+'">付款</button>'):'')+'<button type="button" class="btn sm" data-edit="'+esc(o.id)+'"'+(dis?' disabled':'')+'>修改</button><button type="button" class="btn sm danger" data-cancel="'+esc(o.id)+'"'+((closed||menuBusy)?' disabled':'')+'>取消</button></div></div>';}).join('');
     $('#allN').textContent=peopleCount(orders);
     $('#allL').innerHTML=live.length?live.map(function(o){return '<div class="ob"><div class="oh"><span>'+esc(o.name)+orderDepartmentHtml(o.department)+'</span><span>'+money(orderTotal(o))+'</span></div>'+itemsHtml(o)+'</div>';}).join(''):'<p class="muted">還沒有人點餐</p>';
   }
@@ -2188,7 +2530,7 @@ function pageGroup(root,gid){
         close();update();$('#cartErr').hidden=true;
         var editButton=line&&linesEl.querySelector('[data-cm="edit"][data-ci="'+at+'"]');
         if(editButton)editButton.focus();
-        toast(line?'已儲存「'+name+'」的修改':'已加入「'+name+'」');
+        toast(line?'已儲存「'+name+'」的修改':'已加入「'+name+'」，記得按送出');
       }
     });
     paint();
@@ -2228,6 +2570,11 @@ function pageGroup(root,gid){
       update();
     });
     bar.addEventListener('click',function(){var o=cartEl.classList.toggle('open');bar.setAttribute('aria-expanded',String(o));});
+    $('#barSubmit').addEventListener('click',function(){
+      $('#submit').click();
+      // 檢查沒過（沒填名字、停售品項）時，錯誤訊息在收合的購物車裡，要展開才看得到
+      if(!$('#nameErr').hidden||!$('#cartErr').hidden){cartEl.classList.toggle('open',true);bar.setAttribute('aria-expanded','true');}
+    });
     uname.addEventListener('input',function(){$('#nameErr').hidden=true;uname.removeAttribute('aria-invalid');});
     $('#editCancel').addEventListener('click',function(){setEditing(null);resetCart();});
     $('#submit').addEventListener('click',function(){
@@ -2248,10 +2595,37 @@ function pageGroup(root,gid){
         toast('「'+stopped.map(function(l){return l.item;}).filter(function(v,i,a){return a.indexOf(v)===i;}).join('、')+'」已停售，請先從購物車刪除再送出',true);
         cartEl.classList.toggle('open',true);bar.setAttribute('aria-expanded','true');return;
       }
+      // 2026-12-03 健檢 D-04：同一個人在本團已經有沒取消的訂單時，送出前先問「加進原本那張」還是「另開一張」
+      //（只有一張以上沒被團主標過收款的才能加；有兩張以上時預設加進最新的一張）
+      var priorMine=editingId?[]:myOrderList();
+      if(priorMine.length){
+        if(asking)return;
+        var openOnes=priorMine.filter(function(o){return !orderHasReceived(o);}),target=openOnes[openOnes.length-1],pr;
+        asking=true;
+        if(target){
+          var nPrior=priorMine.length;
+          pr=ask({title:'要加進原本那張訂單嗎？',body:(nPrior>1?'你在這團已經有 '+nPrior+' 張訂單，最新一張（'+sentText(target.createdAt)+'，'+money(orderTotal(target))+'）':'你在這團已經有一張訂單（'+money(orderTotal(target))+'）')+'。這次的餐點要加進'+(nPrior>1?'那一張':'原本那張')+'，還是另開一張？',okText:'加進原本那張',altText:'另開一張',cancelText:'取消'});
+        }else{
+          pr=ask({title:'這次會另開一張訂單',body:'你在這團原本的訂單團主已收款，不能再加品項，這次的餐點會另開一張新的訂單。',okText:'確認送出',cancelText:'取消'}).then(function(r){return r?'alt':false;});
+        }
+        pr.then(function(r){asking=false;if(!r||!mounted())return;proceed(r===true?target.id:'');});
+        return;
+      }
+      proceed('');
+      function proceed(mergeId){
+      if(mergeId){var tg=orders[mergeId];if(!tg||!mayEditOrder(gid,mergeId,tg)||orderHasReceived(Object.assign({id:mergeId},tg))){toast('原本那張訂單已經不能再加品項，請重新送出',true);refresh();return;}if(groupClosed(group)){toast('這個團已截止',true);refresh();return;}}
+      var editId=editingId||mergeId,ex=editId?orders[editId]:null;
+      if(mergeId)name=ex.name;
       var items=[],total=0;
-      cart.forEach(function(l){var unit=unitOf(l);items.push({cat:l.cat,item:l.item,base:l.base,options:l.options,unit:unit,qty:l.qty,note:l.note});total+=unit*l.qty;});
+      // 加進原本那張：同品項、同選項、同價錢、同備註就加數量，否則新增一行
+      if(mergeId)arr(ex.items).forEach(function(it){var c=Object.assign({},it);items.push(c);total+=lineTotal(c);});
+      cart.forEach(function(l){var unit=unitOf(l),row={cat:l.cat,item:l.item,base:l.base,options:l.options,unit:unit,qty:l.qty,note:l.note};
+        var key=function(x){return JSON.stringify([x.cat,x.item,Number(x.unit),x.note||'',lineOpts(x).map(function(o){return [o.group,o.choice,Number(o.add)||0];})]);};
+        var hit=mergeId?items.filter(function(x){return key(x)===key(row);})[0]:null;
+        if(hit){hit.qty=(Number(hit.qty)||0)+l.qty;}else items.push(row);
+        total+=unit*l.qty;});
       if(retryOrderId&&!/^[A-Za-z0-9_-]+$/.test(retryOrderId))retryOrderId=null;
-      var stamp=now(),oid=editingId||(retryOrderId||(retryOrderId=DB.newId())),wasEdit=!!editingId,p;
+      var stamp=now(),oid=editId||(retryOrderId||(retryOrderId=DB.newId())),wasEdit=!!editId,p;
       submitting=true;$('#submit').disabled=true;
       var values={name:name,items:items,total:total,updatedAt:stamp};
       if(!wasEdit&&currentUser&&currentUser.department)values.department=currentUser.department;
@@ -2273,17 +2647,27 @@ function pageGroup(root,gid){
           orders[oid]=Object.assign({},orders[oid]||{},values);
           setEditing(null);resetCart();cartEl.classList.toggle('open',false);bar.setAttribute('aria-expanded','false');
           refresh();
-          showOrderSuccessDialog(wasEdit,name,items.reduce(function(sum,it){return sum+(Number(it.qty)||0);},0),total,values.department||(existing&&existing.department));
+          showOrderSuccessDialog(wasEdit,name,items.reduce(function(sum,it){return sum+(Number(it.qty)||0);},0),total,values.department||(ex&&ex.department));
         }
       }).catch(fail).finally(function(){submitting=false;if(mounted())refresh();});
+      }
     });
     tabsEl.addEventListener('click',function(e){var b=e.target.closest('.tab');if(!b)return;$('#cat-'+b.getAttribute('data-t')).scrollIntoView({behavior:'smooth',block:'start'});});
     // 2026-11-18 付款：截止前後都能按，所以要放在「已截止就不處理」之前。
+    $('#mineToggle').addEventListener('click',function(){mineOpen=!mineOpen;refresh();});
     $('#mineL').addEventListener('click',function(e){
       var pb=e.target.closest('[data-pay]');if(pb){openPay(pb.getAttribute('data-pay'));return;}
       if(menuBusy||groupClosed(group))return;
       var ed=e.target.closest('[data-edit]'),ca=e.target.closest('[data-cancel]');
-      if(ed){var o=orders[ed.getAttribute('data-edit')];if(o&&mayEditOrder(gid,ed.getAttribute('data-edit'),o)){o.id=ed.getAttribute('data-edit');loadOrder(o);}}
+      if(ed){var o=orders[ed.getAttribute('data-edit')];if(o&&mayEditOrder(gid,ed.getAttribute('data-edit'),o)){o.id=ed.getAttribute('data-edit');
+        // 2026-12-03 健檢 D-02：購物車還有沒送出的餐點（而且不是在改另一張）時，先問要不要保留，不再悄悄清掉
+        if(cart.length&&!editingId&&!asking){
+          var nKeep=cart.reduce(function(a,l){return a+l.qty;},0);asking=true;
+          ask({title:'購物車還有沒送出的餐點',body:'購物車還有 '+cart.length+' 項沒送出的餐點（共 '+nKeep+' 份），要先保留起來嗎？保留的話，修改完或按「不改了」會放回購物車。',okText:'保留，修改完再放回來',altText:'清掉',cancelText:'取消'}).then(function(r){
+            asking=false;if(!r||!mounted()||!mayEditOrder(gid,o.id,orders[o.id])||groupClosed(group))return;
+            stash=r===true?cart.slice():null;loadOrder(o);
+          });
+        }else loadOrder(o);}}
       if(ca){var id=ca.getAttribute('data-cancel'),oo=orders[id];if(!mayEditOrder(gid,id,oo))return;
         ask({title:'刪除這筆餐點？',body:(oo?oo.name+'，'+money(orderTotal(oo)):'')+'。刪除後會從清單移除，負責人不會幫你叫餐。',okText:'刪除餐點',cancelText:'先不要',danger:true}).then(function(ok){
           if(!ok||!mounted()||!mayEditOrder(gid,id,orders[id]))return;if(groupClosed(group)){toast('已截止，不能取消',true);return;}
@@ -2308,7 +2692,7 @@ function pageGroup(root,gid){
   }
   var scrollOff=null,orderOff=null;
   function revokeAccess(){
-    group=null;orders={};cart=[];menu=[];itemIdx={};editingId=null;
+    group=null;orders={};cart=[];stash=null;menu=[];itemIdx={};editingId=null;
     Object.keys(minePaidOff).forEach(function(id){minePaidOff[id]();});minePaidOff={};minePaid={};
     if(orderOff){orderOff();orderOff=null;}
     if(scrollOff){scrollOff();scrollOff=null;}
@@ -2334,15 +2718,22 @@ function pageGroup(root,gid){
 /* ---------- 管理頁 ---------- */
 function shareBlock(gid){
   var url=shareUrl(gid);
-  return '<section class="card share"><h2>分享連結</h2><p class="muted">把連結貼到 同事群組，同事點開就能點餐。</p><div class="share-row"><input id="shareUrl" readonly value="'+esc(url)+'" aria-label="分享連結"><button type="button" class="btn primary" id="copyLink">'+I('link')+'複製連結</button></div></section>';
+  return '<section class="card share"><h2>分享連結</h2><p class="muted">按複製會得到一段邀請文字（含團名、截止時間和連結），貼到 同事群組，同事點開就能點餐。</p><div class="share-row"><input id="shareUrl" readonly value="'+esc(url)+'" aria-label="分享連結"><button type="button" class="btn primary" id="copyLink">'+I('link')+'複製連結</button></div></section>';
 }
-function wireShare(scope,gid,title){
+// 2026-12-03 健檢 C-07：複製的是可直接貼到 LINE 的邀請文字（團名、店名、截止時間、網址）；getGroup 每次點擊時取最新的團資料
+function inviteText(gid,g){
+  var t=String(g.title||'').trim(),sn=String((g.shop&&g.shop.name)||'').trim();
+  var head='【'+(sn&&t.indexOf(sn)<0?t+'｜'+sn:t)+'】';
+  var dl=g.deadline?(sameDay(g.deadline,now())?'':fmtDay(g.deadline))+fmtTime(g.deadline)+' 截止，':'';
+  return head+dl+'點這裡點餐：'+shareUrl(gid);
+}
+function wireShare(scope,gid,title,getGroup){
   var url=shareUrl(gid),cl=scope.querySelector('#copyLink'),inp=scope.querySelector('#shareUrl'),sb=scope.querySelector('#shareBtn');
-  if(cl)cl.addEventListener('click',function(){copyText(url).then(function(ok){if(ok)toast('連結已複製');else{inp.focus();inp.select();toast('無法自動複製，已幫你選取連結，請長按連結並選擇「複製」',true);}});});
+  if(cl)cl.addEventListener('click',function(){var g=getGroup&&getGroup(),txt=g?inviteText(gid,g):url;copyText(txt).then(function(ok){if(ok){toast(g?'已複製邀請文字，直接貼到群組就能用':'連結已複製');}else{inp.focus();inp.select();toast('無法自動複製，已幫你選取連結，請長按連結並選擇「複製」',true);}});});
   if(sb)sb.addEventListener('click',function(){navigator.share({title:title,url:url}).catch(function(){});});
 }
 function pageAdmin(root,gid,q){
-  var group=null,orders={},paid={},got=false,tab=q.tab==='people'||q.tab==='set'?'set':'pay',mode=null,setBuilt=false,pageAlive=true,peopleController=null,receivers={},receiverReady=false,ordersReady=false,receiverSaving=false,bulkBusy=false,payWasClosed=null,openRoster=false,closeBusy=false;
+  var group=null,orders={},paid={},got=false,tab=q.tab==='people'||q.tab==='set'?'set':'pay',mode=null,setBuilt=false,pageAlive=true,peopleController=null,receivers={},receiverReady=false,ordersReady=false,receiverSaving=false,bulkBusy=false,payWasClosed=null,openRoster=false,closeBusy=false,menuSyncBusy=false;
   root.innerHTML='<div class="page"><p class="muted">載入中…</p></div>';
   var $=function(s){return root.querySelector(s);};
   function adminMounted(){return pageAlive&&group&&!group.deleted&&root.isConnected!==false;}
@@ -2355,12 +2746,12 @@ function pageAdmin(root,gid,q){
   function frame(){
     mode='main';setBuilt=false;
     root.innerHTML='<div class="page"><section><a class="backlink" href="#/">'+I('back',15)+'回首頁</a>'+
-      '<div class="admin-title-row"><h1 class="ph" id="adminGroupTitle">'+esc(group.title)+'</h1><div class="admin-status-actions"><span class="admin-countdown" id="adminCountdown"></span><button type="button" class="btn admin-close-button" id="toggleClose"></button></div></div>'+
+      '<div class="admin-title-row"><h1 class="ph" id="adminGroupTitle">'+esc(group.title)+'</h1><a class="admin-order-textlink" href="#/g/'+esc(gid)+'">前往點餐頁 →</a><div class="admin-status-actions"><span class="admin-countdown" id="adminCountdown"></span><button type="button" class="btn admin-close-button" id="toggleClose"></button></div></div>'+
       '<ul class="meta"><li>'+I('store')+esc(group.shop.name)+'</li><li>'+I('user')+'<span id="adminGroupOwner">負責人 '+esc(group.owner)+'</span></li></ul></section>'+
       (q.new?'<section id="newShare">'+shareBlock(gid)+'</section>':'')+
-      '<div class="admin-navigation"><a class="btn primary admin-order-link" aria-label="點餐" href="#/g/'+esc(gid)+'"><span class="admin-order-full">點餐</span><span class="admin-order-short" aria-hidden="true">點餐</span></a><div class="tabsx admin-page-tabs" id="tx">'+
+      '<div class="admin-navigation"><div class="tabsx admin-page-tabs" id="tx">'+
       '<div class="admin-tab-group" role="tablist" aria-label="團購管理"><button type="button" data-t="pay">收錢</button><button type="button" data-t="sum">叫餐彙整</button><button type="button" data-t="set">設定</button></div></div></div><div id="body"></div></div>';
-    if(q.new)wireShare($('#newShare'),gid,group.title);
+    if(q.new)wireShare($('#newShare'),gid,group.title,function(){return group;});
     $('#toggleClose').addEventListener('click',bodyClick);
     $('#tx').addEventListener('click',function(e){var b=e.target.closest('button[data-t]');if(!b)return;if(window.LunchAdminOrderEditor)window.LunchAdminOrderEditor.close();tab=b.getAttribute('data-t');if(peopleController){peopleController.destroy();peopleController=null;}setBuilt=false;draw();});
     $('#body').addEventListener('click',bodyClick);
@@ -2394,7 +2785,10 @@ function pageAdmin(root,gid,q){
     var a={shipping:Number(sh),discount:Number(di),split:split==='proportional'?'proportional':'equal'},calc=settlement(orders,group);
     if(a.discount>calc.base){$('#adjustError').textContent='折扣不能超過餐點原價 '+money(calc.base);$('#adjustError').hidden=false;return;}
     if(!Object.keys(calc.orders).length&&(a.shipping||a.discount)){$('#adjustError').textContent='還沒有有效訂單，不能設定非零運費或折扣';$('#adjustError').hidden=false;return;}
-    ask({title:'儲存並重設本團收款標記？',body:'將更新運費與折扣，並重設本團收款標記；已收的款項請重新核對。',okText:'儲存並重設',cancelText:'先不要'}).then(function(ok){if(!ok||!adminMounted())return;if(!groupClosed(group))throw new Error('團購已重新開放，請先截止');if(a.discount>settlement(orders,group).base)throw new Error('訂單金額已改變，請重新設定折扣');var patch={};patch['groups/'+gid+'/adjustment']=a;patch['paid/'+gid]=false;return DB.update('',patch).then(function(){toast('運費與折扣已儲存，收款標記已重設');});}).catch(fail);
+    // 2026-12-03 健檢 C-01：改運費、折扣時不再清掉已收款；先記下每個人「現在已收多少」，金額有變的人在卡片上標需補收／需退
+    var simGroup=Object.assign({},group,{adjustment:a}),beforeBills=settlement(orders,group).orders,afterBills=settlement(orders,simGroup).orders,moved=Object.keys(afterBills).filter(function(id){return JSON.stringify(beforeBills[id])!==JSON.stringify(afterBills[id]);}),gotNow=0;
+    liveOrders(orders).forEach(function(o){gotNow+=payState(group,o.id,o,beforeBills[o.id],paid[o.id]).recv;});
+    ask({title:'儲存運費與折扣？',body:moved.length?'儲存後，每個人要付的金額會重新計算。'+(gotNow>0?'已收的 '+money(gotNow)+' 不會被清掉；':'')+'金額有變的人會標「需補收」或「需退」。':'儲存後，每個人要付的金額不會變。',okText:'儲存',cancelText:'先不要'}).then(function(ok){if(!ok||!adminMounted())return;if(!groupClosed(group))throw new Error('團購已重新開放，請先截止');if(a.discount>settlement(orders,group).base)throw new Error('訂單金額已改變，請重新設定折扣');var patch={};patch['groups/'+gid+'/adjustment']=a;moved.forEach(function(id){var o=orders[id];if(!o||o.cancelled||isCollectionPayer(group,o,id))return;var v=receivedAmount(group,id,o,beforeBills[id],paid[id]);if(collectedSnap(group,id)!==v)patch['groups/'+gid+'/collected/'+id]=v;});return DB.update('',patch).then(function(){toast('運費與折扣已儲存');});}).catch(fail);
   }
   function receiverHtml(){
     var id=group.collectionReceiverUid||'';
@@ -2435,6 +2829,29 @@ function pageAdmin(root,gid,q){
       if(adminMounted()&&tab==='pay')draw();
     });
   }
+  // 2026-12-03 健檢 C-10：收款按鈕寫成動作。已收款再按要先確認；標記已收有「復原」；金額變動的人按一下＝把差額收齊（或退完）
+  var payBusyIds={};
+  function togglePaid(id,o){
+    if(payBusyIds[id]||!adminMounted()||!allowed())return;
+    var bill=settlement(orders,group).orders[id],ls=lines(o),flags=paid[id]||{},ps=payState(group,id,o,bill,flags);
+    var prevFlags=ls.map(function(it,i){return flags[i]===true;}),prevRecv=ps.recv;
+    function write(vals,recv){payBusyIds[id]=true;var p={};ls.forEach(function(it,i){p['paid/'+gid+'/'+id+'/'+i]=!!vals[i];});p['groups/'+gid+'/collected/'+id]=recv;return DB.update('',p).finally(function(){delete payBusyIds[id];});}
+    if(ps.st==='ok'){
+      ask({title:'把 '+o.name+' 改回未收款？',body:'目前已收 '+money(ps.recv)+'。',okText:'改回未收款',cancelText:'先不要'}).then(function(ok){
+        if(!ok||!adminMounted()||!allowed())return;
+        return write(ls.map(function(){return false;}),0).then(function(){toast('已把 '+o.name+' 改回未收款');});
+      }).catch(fail);
+      return;
+    }
+    var amount=ps.st==='refund'?-ps.diff:(ps.st==='none'?ps.due:ps.diff),refunded=ps.st==='refund';
+    write(ls.map(function(){return true;}),ps.due).then(function(){
+      if(!adminMounted())return;
+      undoToast((refunded?'已退 ':'已收 ')+o.name+' '+money(amount),function(){
+        if(!adminMounted()||!allowed())return;
+        write(prevFlags,prevRecv).then(function(){toast('已復原');}).catch(fail);
+      });
+    }).catch(fail);
+  }
   function markAllPaid(){
     if(bulkBusy||!adminMounted()||!allowed())return;
     var ids=liveOrders(orders).filter(function(o){return !isCollectionPayer(group,o);}).map(function(o){return o.id;});if(!ids.length)return;
@@ -2443,33 +2860,37 @@ function pageAdmin(root,gid,q){
       if(!ok||!adminMounted()||!allowed())return;
       return Promise.all([DB.get('groups/'+gid),DB.get('orders/'+gid)]).then(function(v){
         if(!adminMounted()||!v[0]||v[0].deleted)throw new Error('團購已不存在');
-        var patch={};ids.forEach(function(id){var o=v[1]&&v[1][id];if(!o||o.cancelled||isCollectionPayer(v[0],o,id))return;lines(o).forEach(function(it,i){patch[id+'/'+i]=true;});});
-        if(Object.keys(patch).length)return DB.update('paid/'+gid,patch).then(function(){toast('已全部標記為付清');});
+        var patch={},bills=settlement(v[1]||{},v[0]).orders;ids.forEach(function(id){var o=v[1]&&v[1][id];if(!o||o.cancelled||isCollectionPayer(v[0],o,id))return;var bill=bills[id];if(bill&&payState(v[0],id,o,bill,paid[id]).st==='refund')return;lines(o).forEach(function(it,i){patch['paid/'+gid+'/'+id+'/'+i]=true;});if(bill)patch['groups/'+gid+'/collected/'+id]=bill.due;});
+        if(Object.keys(patch).length)return DB.update('',patch).then(function(){toast('已全部標記為付清');});
       });
     }).catch(fail).finally(function(){bulkBusy=false;if(adminMounted())draw();});
   }
   function payHtml(adjustmentExpanded){
     payWasClosed=groupClosed(group);
-    var live=liveOrders(orders),calc=settlement(orders,group),total=calc.due,got2=0;
-    live.forEach(function(o){lines(o).forEach(function(it,i){var v=calc.orders[o.id]?calc.orders[o.id].lineDues[i]:0;if(isPaid(o.id,i))got2+=v;});});
+    var live=liveOrders(orders),calc=settlement(orders,group),total=calc.due,got2=0,owed=0;
+    // 2026-12-03 健檢 C-01：已收＝真的收到的錢（含補收前的舊金額）；未收＝還沒收到的錢（含需補收），需退的人不抵銷別人的未收
+    live.forEach(function(o){var s0=payState(group,o.id,o,calc.orders[o.id],paid[o.id]);got2+=s0.recv;if(s0.diff>0)owed+=s0.diff;});
     var progress='<section class="card collection-progress">'+window.LunchParticipants.summaryHtml(group,orders,true)+'</section>';
     var h='<div class="finance-trio">'+compactShippingHtml()+adjustmentHtml(adjustmentExpanded)+progress+'</div>'+
       '<div class="nums collection-totals"><div class="num"><span>應收</span><b>'+money(total)+'</b></div>'+
       '<div class="num ok"><span>已收</span><b>'+money(got2)+'</b></div>'+
-      '<div class="num bad"><span>未收</span><b>'+money(total-got2)+'</b></div>'+receiverHtml()+'</div>';
+      '<div class="num bad"><span>未收</span><b>'+money(owed)+'</b></div>'+receiverHtml()+'</div>';
     h+='<div class="collection-toolbar">'+(live.length?'<button type="button" class="btn primary" data-paid-all'+(bulkBusy||!live.some(function(o){return !isCollectionPayer(group,o);})?' disabled':'')+'>全已付清</button>':'')+'<div class="collection-roster-shortcut"><button type="button" class="text-button" data-go-people>設定參加名單</button></div></div>';
     if(!live.length)return h+emptyBox('還沒有人點餐。');
     // 2026-11-18 收錢改成卡片：一人一張（頭貼＋名字＋應付｜品項｜收款＋刪除），細線；有運費或折扣才顯示算式。品項不能逐項打勾（使用者要求），只能整張切換；未收款淺灰底、已收款漸層底。
     return h+'<div class="paycards">'+live.map(function(o){
-      var receipt=calc.orders[o.id]||{base:0,shipping:0,discount:0,due:0,lineDues:[]};var ls=lines(o),np=ls.filter(function(it,i){return isPaid(o.id,i);}).length;
-      var st=np===0?'none':(np===ls.length?'ok':'part'),stT=isCollectionPayer(group,o)?'付款人':st==='ok'?'已收款':(st==='part'?'部分':'未收款');
+      var receipt=calc.orders[o.id]||{base:0,shipping:0,discount:0,due:0,lineDues:[]};var ls=lines(o),ps=payState(group,o.id,o,calc.orders[o.id],paid[o.id]),isPayer=ps.st==='payer';
+      var st=isPayer||ps.st==='ok'?'ok':(ps.st==='none'?'none':'part'),stT=isPayer?'付款人':ps.st==='ok'?'已收款':(ps.st==='refund'?'標記已退 '+money(-ps.diff):'標記已收 '+money(ps.st==='none'?ps.due:ps.diff));
+      // 2026-12-03 健檢 C-09：卡片上加有字的「換人」鈕（頭像仍可點）
+      // 2026-12-03 健檢 C-02／C-10：卡片直接寫「已收 $X／還差 $Y」「需補收」「需退」；按鈕寫動作（標記已收 $X），已收款是萊姆綠打勾
+      var owe=ps.st==='part'?'已收 '+money(ps.recv)+'／還差 '+money(ps.diff):ps.st==='topup'?'需補收 '+money(ps.diff)+'（原本已收 '+money(ps.recv)+'）':ps.st==='refund'?'需退 '+money(-ps.diff)+'（已收 '+money(ps.recv)+'）':'';
       var extra=receipt.shipping||receipt.discount?'<p class="pay-calc">原價 '+money(receipt.base)+(receipt.shipping?'＋運費 '+money(receipt.shipping):'')+(receipt.discount?'－折扣 '+money(receipt.discount):'')+'</p>':'';
       var avatar=memberAvSlot(o.userId,o.name,'pay-av');
       if(adminUser()&&o.userId&&ls.length&&window.LunchOrderTransfer){
         avatar='<button type="button" class="pay-transfer" data-order-transfer="'+esc(o.id)+'" aria-haspopup="dialog" aria-label="轉讓 '+esc(o.name)+' 的訂單" title="轉讓訂單">'+avatar+'</button>';
       }
-      return '<article class="pay-card is-'+st+'"><div class="pc-head">'+avatar+'<span class="pc-name">'+esc(o.name)+orderDepartmentHtml(o.department)+'</span><span class="pc-due">'+money(receipt.due)+'</span></div><div class="pay-items'+(ls.length===1?' is-one':'')+'">'+ls.map(function(it,i){
-        return '<div class="pay-line"><span class="pay-t">'+esc(lineLabel(it))+' <span class="pay-q">×'+it.qty+'</span>'+(it.note?'<span class="pay-note">備註：'+esc(it.note)+'</span>':'')+'</span><span class="pay-lm">'+money(receipt.lineDues[i]||0)+'</span></div>';}).join('')+extra+'</div><div class="pc-foot"><button type="button" class="pay-pill is-'+st+'" data-all="'+esc(o.id)+'"'+(isCollectionPayer(group,o)?' disabled':'')+' aria-label="'+esc(o.name)+'：'+stT+(isCollectionPayer(group,o)?'，不需付款給自己':'，點一下整個人切換已收／未收')+'">'+(st==='ok'?I('check',13):'')+stT+'</button><span class="pc-actions">'+(adminUser()?'<button type="button" class="btn sm pay-edit" data-admin-edit="'+esc(o.id)+'" aria-haspopup="dialog" aria-label="修改 '+esc(o.name)+' 的訂單">修改</button>':'')+'<button type="button" class="pay-trash" data-del="'+esc(o.id)+'" aria-label="刪除 '+esc(o.name)+' 的訂單" title="刪除這筆訂單">'+I('trash',16)+'</button></span></div></article>';
+      return '<article class="pay-card is-'+st+(ps.st==='topup'||ps.st==='refund'?' is-'+ps.st:'')+'"><div class="pc-head">'+avatar+'<span class="pc-name">'+esc(o.name)+orderDepartmentHtml(o.department)+'</span><span class="pc-due">'+money(receipt.due)+'</span></div><div class="pay-items'+(ls.length===1?' is-one':'')+'">'+ls.map(function(it,i){
+        return '<div class="pay-line"><span class="pay-t">'+lineHtml(it,' <span class="pay-q">×'+it.qty+'</span>')+''+(it.note?'<span class="pay-note">備註：'+esc(it.note)+'</span>':'')+'</span><span class="pay-lm">'+money(receipt.lineDues[i]||0)+'</span></div>';}).join('')+extra+'</div>'+(owe?'<p class="pay-owe is-'+ps.st+'">'+esc(owe)+'</p>':'')+'<div class="pc-foot"><button type="button" class="pay-pill is-'+(ps.st==='ok'||isPayer?'ok':'none')+(ps.st==='topup'||ps.st==='refund'||ps.st==='part'?' is-act':'')+'" data-all="'+esc(o.id)+'"'+(isPayer?' disabled':'')+' aria-label="'+esc(o.name)+'：'+stT+(isPayer?'，不需付款給自己':ps.st==='ok'?'，點一下會先確認再改回未收款':'')+'">'+(st==='ok'?I('check',13):'')+stT+'</button><span class="pc-actions">'+(adminUser()&&o.userId&&ls.length&&window.LunchOrderTransfer?'<button type="button" class="btn sm pay-swap" data-order-transfer="'+esc(o.id)+'" aria-haspopup="dialog" aria-label="把 '+esc(o.name)+' 的訂單換給別人">換人</button>':'')+(adminUser()?'<button type="button" class="btn sm pay-edit" data-admin-edit="'+esc(o.id)+'" aria-haspopup="dialog" aria-label="修改 '+esc(o.name)+' 的訂單">修改</button>':'')+'<button type="button" class="pay-trash" data-del="'+esc(o.id)+'" aria-label="刪除 '+esc(o.name)+' 的訂單" title="刪除這筆訂單">'+I('trash',16)+'</button></span></div></article>';
     }).join('')+'</div>';
   }
   function aggregate(){
@@ -2560,7 +2981,7 @@ function pageAdmin(root,gid,q){
   }
   function copyControls(a){
     var fields=copyFields.map(function(f){var available=copyFieldAvailable(f[0]);return '<label'+(available?'':' class="is-unavailable"')+'><input type="checkbox" data-summary-field="'+f[0]+'"'+(copyChoices[f[0]]&&available?' checked':'')+(available?'':' disabled')+'><span>'+f[1]+(available?'':'（未填）')+'</span></label>';}).join('');
-    return '<section class="summary-copy-panel" aria-label="自訂複製內容"><div class="summary-copy-toolbar"><button type="button" class="btn primary copy-icon" id="copySum" aria-label="複製文字" title="複製文字">'+I('copy',16)+'</button><fieldset class="summary-copy-fields"><legend>複製時包含</legend>'+fields+'</fieldset></div>'+
+    return '<section class="summary-copy-panel" aria-label="自訂複製內容"><div class="summary-copy-toolbar"><button type="button" class="btn primary copy-sum-main" id="copySum" aria-label="複製叫餐文字" title="複製叫餐文字">'+I('copy',16)+'<span class="copy-sum-label">複製叫餐文字</span></button><fieldset class="summary-copy-fields"><legend>複製時包含</legend>'+fields+'</fieldset></div>'+
       '<div class="summary-copy-values"><div class="fld"><label for="summaryDelivery">送餐地址</label><input id="summaryDelivery" data-summary-value="deliveryAddress" maxlength="300" autocomplete="off" placeholder="填入公司或收餐地址" value="'+esc(copyValues.deliveryAddress,true)+'"></div><div class="fld"><label for="summaryPhone">聯絡電話</label><input id="summaryPhone" data-summary-value="contactPhone" type="tel" maxlength="60" autocomplete="off" placeholder="收餐聯絡電話" value="'+esc(copyValues.contactPhone,true)+'"></div></div>'+
       '<details class="summary-copy-preview"><summary>預覽複製內容</summary><pre id="summaryCopyPreview">'+esc(sumText(a))+'</pre></details><p class="err" id="summaryCopyError" role="alert" hidden></p><div id="cpf"></div></section>';
   }
@@ -2619,6 +3040,7 @@ function pageAdmin(root,gid,q){
       '<div class="fld settings-shipping"><label for="sfs">免運門檻（元，選填）</label><input id="sfs" inputmode="numeric" maxlength="7" value="'+esc(group.freeShippingThreshold||'')+'" placeholder="留白或 0 不設定"></div>'+
       '<p class="err" id="sE" role="alert" hidden></p><div class="actions settings-save"><button type="submit" class="btn primary">儲存設定</button></div></form></div></details>'+
       '<div id="peopleView"></div>'+
+      '<section class="card group-menu-sync"><div><h2>菜單</h2><p class="muted">店家改了價格或品項後，按這裡把這個團換成最新菜單。已點的訂單不會被改。</p></div><button type="button" class="btn sm" id="syncGroupMenuBtn">更新成最新菜單</button></section>'+
       '<details class="card supply-settings-details"><summary>餐點供應</summary><div class="supply-settings-body"><p class="muted">開關開啟表示停售；已送出的訂單不變。</p><div id="solds">'+soldHtml()+'</div></div></details>'+
       '<section class="settings-danger"><div><h2>刪除這個團</h2><p>刪除後，團購與訂單將無法復原。</p></div><button type="button" class="btn danger" id="delG">刪除這個團</button></section></div>';
   }
@@ -2676,13 +3098,13 @@ function pageAdmin(root,gid,q){
         var sameBilling=oldLines.length===items.length&&oldLines.every(function(it,i){return lineTotal(it)===lineTotal(items[i]);});
         if(!sameBilling)patch['paid/'+gid+'/'+oid]=false;
       }
-      patch=await financeChangePatch(gid,before[0],before[1],next,patch,false);
+      patch=await financeChangePatch(gid,before[0],before[1],next,patch,false,{keep:true,paid:before[2]||{},ids:[oid]});
       if(!patch||!editActive())return;
       var final=await Promise.all([DB.get('groups/'+gid),DB.get('orders/'+gid),DB.get('paid/'+gid)]);
       if(!editActive()||sig(final)!==sig(before))throw new Error('訂單或收款資料剛剛有更新，修改尚未儲存，請重新確認');
       await DB.update('',patch);
-      var refund=edited&&Number(edited.refund)>0&&patch['paid/'+gid]!==false?Number(edited.refund):0;
-      if(adminMounted())toast(refund?'訂單已修改，多收了 '+money(refund)+'，記得退款':'訂單已修改');
+      var newBill=settlement(next,before[0]).orders[oid],recvNow=receivedAmount(before[0],oid,original,settlement(before[1],before[0]).orders[oid],(before[2]||{})[oid]),refund=newBill&&recvNow>newBill.due?recvNow-newBill.due:0;
+      if(adminMounted())toast(refund?'訂單已修改，多收了 '+money(refund)+'，記得退款（卡片會標「需退」）':'訂單已修改');
     }catch(error){if(adminMounted())fail(error);}
     finally{adminEditBusy=false;}
   }
@@ -2707,12 +3129,18 @@ function pageAdmin(root,gid,q){
     }
     if(e.target.closest('[data-paid-all]')){markAllPaid();return;}
     var all=e.target.closest('[data-all]');
-    if(all){var id=all.getAttribute('data-all'),o=orders[id];if(!o||isCollectionPayer(group,o,id))return;var ls=arr(o.items),allPaid=ls.every(function(it,i){return isPaid(id,i);}),obj={};ls.forEach(function(it,i){obj[i]=!allPaid;});DB.update('paid/'+gid+'/'+id,obj).catch(fail);return;}
+    if(all){var id=all.getAttribute('data-all'),o=orders[id];if(!o||isCollectionPayer(group,o,id))return;togglePaid(id,o);return;}
     var del=e.target.closest('[data-del]');
     if(del){
       var did=del.getAttribute('data-del'),dn=orders[did]?orders[did].name:'';
-      ask({title:'確定刪除 '+dn+' 的訂單？',okText:'刪除',cancelText:'先不要',danger:true}).then(function(ok){
-        if(ok&&adminMounted())cancelOrder(gid,did,orders[did],group,orders).then(function(saved){if(saved)toast('已刪除 '+dn+' 的訂單');}).catch(fail);
+      // 2026-12-03 健檢 C-01：刪單只跳一個確認視窗，第一句就講後果；已收款保留，金額有變的人標需補收／需退
+      var dOrder=orders[did],dNext=Object.assign({},orders);dNext[did]=Object.assign({},dOrder,{cancelled:true});
+      var dBefore=settlement(orders,group),dAfter=settlement(dNext,group),dMoved=hasAdjustment(group)&&Object.keys(dAfter.orders).some(function(id){return JSON.stringify(dBefore.orders[id])!==JSON.stringify(dAfter.orders[id]);});
+      var dPaid=dOrder?payState(group,did,dOrder,dBefore.orders[did],paid[did]).recv:0,dLeft=liveOrders(dNext).filter(function(o){return !o.cancelled;}),dGot=0,dPeople=peopleCount(dNext);
+      dLeft.forEach(function(o){dGot+=payState(group,o.id,o,dBefore.orders[o.id],paid[o.id]).recv;});
+      var dBody=(dMoved?'刪掉 '+dn+' 的訂單後，運費和折扣會改由其他 '+dPeople+' 人分，已收的 '+money(dGot)+' 不會被清掉；金額有變的人會標「需補收」或「需退」。':'')+(dPaid>0&&!isCollectionPayer(group,dOrder,did)?(dMoved?' ':'')+dn+' 已經付了 '+money(dPaid)+'，記得退給他。':'');
+      ask({title:'確定刪除 '+dn+' 的訂單？',body:dBody||undefined,okText:'刪除',cancelText:'先不要',danger:true}).then(function(ok){
+        if(ok&&adminMounted())cancelOrder(gid,did,orders[did],group,orders,{keep:true,paid:paid,confirmed:true}).then(function(saved){if(saved)toast('已刪除 '+dn+' 的訂單');}).catch(fail);
       });
       return;
     }
@@ -2724,7 +3152,10 @@ function pageAdmin(root,gid,q){
       // 2026-11-28 使用者：沒填的資料就不寫，不再擋複製（sumText 會略過空白的送達地址／聯絡電話）
       if(!txt){rejectCopy('請至少勾選一項可複製的內容。');return;}
       copyText(txt,function(){return adminMounted()&&tab==='sum'&&sumText(aggregate())===txt;}).then(function(ok){
-        if(ok){toast('已複製勾選內容，可以貼給店家');return;}
+        if(ok){toast('已複製勾選內容，可以貼給店家');
+          // 2026-12-03 健檢 C-19：按鈕暫時變「已複製 ✓」（文字內容照舊，不動）
+          var cb=$('#copySum'),cl=cb&&cb.querySelector('.copy-sum-label');if(cl){cl.textContent='已複製 ✓';cb.classList.add('is-done');setTimeout(function(){var b2=root.querySelector('#copySum'),l2=b2&&b2.querySelector('.copy-sum-label');if(l2){l2.textContent='複製叫餐文字';b2.classList.remove('is-done');}},1800);}
+          return;}
         if(!adminMounted()||!$('#cpf'))return;
         $('#cpf').innerHTML='<p class="err" style="margin-top:10px">無法自動複製，請在下面的文字上長按「全選」再複製</p><textarea class="copyfallback" readonly></textarea>';
         var ta=$('#cpf textarea');ta.value=sumText(aggregate());ta.focus();ta.select();});
@@ -2741,6 +3172,15 @@ function pageAdmin(root,gid,q){
           return financeChangePatch(gid,group,orders,orders,reopenPatch,true).then(function(patch){if(!patch||!adminMounted()||!allowed()||!groupClosed(group))return;return DB.updateGroupAccess(gid,group,u,patch).then(function(){toast(msg);if(adminMounted())draw();});});
         }).catch(fail).finally(function(){closeBusy=false;if(adminMounted())updateCloseButton();});
       }else{if(closeBusy)return;closeBusy=true;updateCloseButton();ask({title:'要提前結束這個團購嗎？',okText:'提前結束',cancelText:'先不要'}).then(function(ok){if(ok&&adminMounted()&&allowed()&&!groupClosed(group))return DB.updateGroupAccess(gid,group,{closed:true}).then(function(){toast('已提前截止');});}).catch(fail).finally(function(){closeBusy=false;if(adminMounted())updateCloseButton();});}
+      return;
+    }
+    if(e.target.closest('#syncGroupMenuBtn')){
+      // 2026-12-03 健檢 B-12：團管理頁也能更新成店家最新菜單（同一個 syncGroupMenu，不另寫一份）
+      var sb=$('#syncGroupMenuBtn');
+      if(menuSyncBusy||!adminMounted()||!allowed())return;
+      if(groupClosed(group)){toast('這個團已經截止，不用更新菜單');return;}
+      menuSyncBusy=true;sb.disabled=true;sb.textContent='更新中…';
+      syncGroupMenu(gid,group,function(){return adminMounted()&&allowed();},false).then(function(updated){if(updated)toast('菜單已更新');}).catch(fail).finally(function(){menuSyncBusy=false;var b2=$('#syncGroupMenuBtn');if(b2){b2.disabled=false;b2.textContent='更新成最新菜單';}});
       return;
     }
     if(e.target.closest('#delG')){
@@ -2777,7 +3217,7 @@ function pageAdmin(root,gid,q){
         peopleController=window.LunchParticipants.management($('#peopleView'),group,orders,gid,openRoster,{hideProgress:true,label:'參加名單'});
         openRoster=false;
         setBuilt=true;
-        wireShare(body,gid,group.title);
+        wireShare(body,gid,group.title,function(){return group;});
         $('#sf').addEventListener('submit',function(e){
           e.preventDefault();var sE=$('#sE');sE.hidden=true;
           var title=$('#stl').value.trim(),owner=$('#sow').value.trim(),dl=parseDT($('#sdd').value,$('#sdt').value);
@@ -2837,34 +3277,34 @@ function route(){
   }catch(e){app.innerHTML='<div class="page">'+emptyBox('頁面暫時無法開啟，請重新整理。','<br><a class="btn primary" href="#/">回首頁</a>')+'</div>';}
 }
 window.LunchShopContact.bindActions(app,copyText,toast);
-window.LunchApp={homeHero:homeHero,homeTabs:homeTabs,arr:arr,optionGroupKey:optionGroupKey,lineUnit:lineUnit,lineOpts:lineOpts,isSoldOut:isSoldOut,money:money,ask:ask,keepSharedLines:keepSharedLines,memberAvSlot:memberAvSlot,collectionReceiver:collectionReceiver,isCollectionPayer:isCollectionPayer,firebaseConfig:FIREBASE_CONFIG,initFirebase:FbDB.init,firebaseReady:FbDB.init,setRouteGuard:function(fn){routeGuard=fn;},DB:DB,LS:LS,K:K,parseMenu:parseMenu,menuOf:menuOf,settlement:settlement,orderTotal:orderTotal,lineTotal:lineTotal,lineLabel:lineLabel,liveOrders:liveOrders,peopleCount:peopleCount,groupClosed:groupClosed,now:now,esc:esc,toast:toast,dismissInfoToast:dismissInfoToast,fail:fail,shareUrl:shareUrl,parseHash:parseHash,getUser:function(){return currentUser;},setUser:function(user){currentUser=user||null;window.dispatchEvent(new CustomEvent('lunch:userchange',{detail:currentUser}));route();},registerRoute:function(name,handler){extraRoutes[name]=handler;},route:route};
+window.LunchApp={homeHero:homeHero,homeTabs:homeTabs,arr:arr,optionGroupKey:optionGroupKey,lineUnit:lineUnit,lineOpts:lineOpts,isSoldOut:isSoldOut,money:money,ask:ask,keepSharedLines:keepSharedLines,memberAvSlot:memberAvSlot,collectionReceiver:collectionReceiver,isCollectionPayer:isCollectionPayer,receivedAmount:receivedAmount,payState:payState,mergeOrdersInto:mergeOrdersInto,firebaseConfig:FIREBASE_CONFIG,initFirebase:FbDB.init,firebaseReady:FbDB.init,setRouteGuard:function(fn){routeGuard=fn;},DB:DB,LS:LS,K:K,parseMenu:parseMenu,parseGroup:parseGroup,normLine:normLine,BULLET:BULLET,fieldErr:fieldErr,clearFieldErr:clearFieldErr,exampleMenu:EXAMPLE_MENU,menuOf:menuOf,settlement:settlement,orderTotal:orderTotal,lineTotal:lineTotal,lineLabel:lineLabel,lineHtml:lineHtml,liveOrders:liveOrders,peopleCount:peopleCount,groupClosed:groupClosed,now:now,esc:esc,toast:toast,dismissInfoToast:dismissInfoToast,fail:fail,shareUrl:shareUrl,parseHash:parseHash,getUser:function(){return currentUser;},setUser:function(user){currentUser=user||null;window.dispatchEvent(new CustomEvent('lunch:userchange',{detail:currentUser}));route();},registerRoute:function(name,handler){extraRoutes[name]=handler;},route:route};
 window.addEventListener('hashchange',route);
 window.__lunch={parseMenu:parseMenu,menuOf:menuOf,legacyMenuText:legacyMenuText,demo23Text:demo23Text,DEMO_MENU:DEMO_MENU,DEMO_TEA_TEXT:DEMO_TEA_TEXT};
 if(!FIREBASE_CONFIG)ensureSeed();
 if(!window.LUNCH_DEFER_BOOT&&parseHash().parts[0]!=='my-groups')route();
 })();
 </script>
-<script src="menu-vision.js?v=20261124options1"></script>
+<script src="menu-vision.js?v=20261204fix2"></script>
 <script src="datetime-picker.js?v=20261119click1"></script>
 <script src="hours-editor.js?v=20261119refined3"></script>
-<script src="hours-vision.js?v=20261123hours1"></script>
-<script src="toppings.js?v=20261123tp1"></script>
-<script src="drink-options.js?v=20261124five1"></script>
+<script src="hours-vision.js?v=20261204fix2"></script>
+<script src="toppings.js?v=20261204fix2"></script>
+<script src="drink-options.js?v=20261204fix2"></script>
 <script src="happy-rain.js?v=20261119faces1"></script>
-<script src="interface.js?v=20261128quote1"></script>
+<script src="interface.js?v=20261204fix2"></script>
 <script src="participants.js?v=20261126settings2"></script>
-<script src="order-assignment.js?v=20261124five1"></script>
-<script src="admin-order-editor.js?v=20261124five1"></script>
-<script src="pay.js?v=20261129noline2"></script>
+<script src="order-assignment.js?v=20261204fix2"></script>
+<script src="admin-order-editor.js?v=20261204fix2"></script>
+<script src="pay.js?v=20261204fix2"></script>
 <script src="mascot.js?v=20261119refined3"></script>
 <script src="account-tabs.js?v=20261126a"></script>
 <script src="identity.js?v=20261119refined3"></script>
 <script src="my-groups.js?v=20261125card1"></script>
 <script src="kaomoji.js?v=20261128noperiod1"></script>
 <script src="pwa.js?v=20261202probe1"></script>
-<script src="members.js?v=20261201selfpayer1"></script>
+<script src="members.js?v=20261204fix2"></script>
 <script src="mobile-nav.js?v=20261124mygroups1"></script>
-<script src="ui-proportions.js?v=20261128link1"></script>
+<script src="ui-proportions.js?v=20261204fix2"></script>
 </body>
 </html>
 

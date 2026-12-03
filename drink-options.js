@@ -77,7 +77,7 @@
     box.className = 'drink-options';
     box.setAttribute('aria-labelledby', 'drink-options-title');
     box.innerHTML = '<h3 id="drink-options-title">甜度／冰量／溫度 <span>全店共用</span></h3>' +
-      '<p id="drink-options-hint">用頓號分隔選項，留空可移除該組。店家有提供冷熱選擇時，勾選可供應的溫度。品項的固定糖冰或限冷、限熱，可在菜單文字裡為該品項設定同名選項。</p>' +
+      '<p id="drink-options-hint">用頓號分隔選項，留空可移除該組。店家有提供冷熱選擇時，勾選可供應的溫度。個別餐點要限冷、限熱或固定糖冰，請到下方「菜單內容」，在那個餐點按「＋ 加一組選項」或選「冷熱」。</p>' +
       '<div class="drink-options-fields">' + groups.map(function (group) {
         var id = 'drink-options-' + group.id;
         var placeholder = group.placeholder || '例如 ' + group.template;

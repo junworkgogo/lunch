@@ -1,0 +1,12 @@
+/* 2026-12-03 健檢 D-03／D-05：手機購物條上的「送出訂單」鈕、不在名單的提示與灰掉的菜單 */
+.cart-barrow{display:flex;align-items:stretch;background:#252823;border-radius:var(--radius) var(--radius) 0 0}/* 2026-12-04：跟原本 pos.css 的 .cart-bar 同色（平板寬度原本就是深灰，不是橘） */
+.cart-barrow .cart-bar{flex:1;min-width:0;width:auto;background:transparent;color:#fff;border-radius:var(--radius) 0 0 0;backdrop-filter:none;-webkit-backdrop-filter:none}/* 2026-12-03 健檢 H：外層已有毛玻璃，內層再模糊一次會變成左深右淺兩段 */
+.cart-barrow .barsubmit{flex:none;align-self:center;height:34px;margin:0 12px 0 0;padding:0 14px;border:1px solid #FFB867;border-radius:8px;background:#FFB867;color:#292929;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+.cart-barrow .barsubmit[hidden]{display:none}
+.cart-barrow .barsubmit:disabled{opacity:.55;cursor:not-allowed}/* 2026-12-04 使用者指定：送出鈕用網站原本的淺橘 #FFB867 */
+/* 2026-12-03 健檢 H：購物條底色維持原本（≤600px 與 glass.css 的 .cart-bar 同一個深色毛玻璃，其餘用主色） */
+@media(max-width:600px){.cart-barrow{background:#292b25f5;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}}
+@media(min-width:900px){.cart-barrow{display:none}}
+.notlisted{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#F3F4F6;border:1px solid #8B909A;color:#394150;font-size:13.5px;font-weight:700;line-height:1.5}
+.menu.is-locked #menu{opacity:.45;filter:grayscale(1)}
+.menu.is-locked .item,.menu.is-locked .item button{cursor:not-allowed}

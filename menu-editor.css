@@ -1,0 +1,52 @@
+/* 2026-12-03 健檢 B-01／B-02／A-09：店家菜單編輯器——品項選項、冷熱、空白起始列、欄位下方的錯誤 */
+body #app .menu-editor .has-err,body #app .menu-editor-details.has-err,body #app .fld input.has-err{border-color:var(--err);border-width:2px}
+body #app .field-err{margin:4px 0 0;font-size:12.5px;font-weight:600;line-height:1.5;color:var(--err);flex-basis:100%}
+body #app .editor-item{grid-template-columns:minmax(0,1fr) 116px auto auto}
+body #app .editor-item-tail{grid-column:1/-1;display:grid;gap:6px;min-width:0}
+body #app .editor-empty{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px}
+body #app .editor-empty .editor-note{margin:0;flex:1 1 220px}
+body #app .editor-opts{display:grid;gap:8px;padding:6px 0 2px;min-width:0}
+body #app .editor-opts .opt-title{margin:0;font-size:12px;color:#4B5563}
+body #app .opt-list{display:grid;gap:8px}
+body #app .opt-group{display:grid;gap:8px;padding:10px;background:#fff;border:1px solid #ECEDF0;border-radius:10px;min-width:0}
+body #app .opt-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) auto;gap:8px;align-items:start}
+body #app .opt-head label,body #app .opt-temp label{display:block;min-width:0;font-size:12px;color:#4B5563}
+body #app .opt-head input,body #app .opt-head select,body #app .opt-temp select{width:100%;min-height:34px;padding:5px 9px;font-size:13.5px}
+body #app .opt-head .opt-del{align-self:end;min-height:32px;padding:5px 10px}
+body #app .opt-temp{max-width:220px}
+body #app .opt-choices{display:grid;gap:6px}
+body #app .opt-row{display:grid;grid-template-columns:minmax(0,1fr) 112px 32px;gap:6px;align-items:start}
+body #app .opt-cell{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
+body #app .opt-cell input{flex:1 1 0;min-width:0;min-height:34px;padding:5px 9px;font-size:13.5px}
+body #app .opt-cell-add input{width:100%}
+body #app .opt-plus{font-size:12px;color:#4B5563}
+body #app .opt-row .opt-rm{min-height:32px;width:32px;padding:0}
+body #app .opt-add,body #app .opt-add-choice{justify-self:start;min-height:32px;padding:5px 12px}
+@media(max-width:600px){
+  body #app .editor-item{grid-template-columns:minmax(0,1fr) 104px}
+  body #app .opt-head{grid-template-columns:minmax(0,1fr)}
+  body #app .opt-head .opt-del{justify-self:end}
+  body #app .opt-row{grid-template-columns:minmax(0,1fr) 88px 32px}
+  body #app .opt-temp{max-width:none}
+  body #app .opt-head input,body #app .opt-head select,body #app .opt-temp select,body #app .opt-cell input{font-size:16px}
+}
+
+/* 2026-12-03 健檢 B-09：分類收合、搜尋品項、儲存鈕固定在畫面底部 */
+body #app .editor-search{flex:1 1 140px;min-width:0;max-width:260px;min-height:32px;padding:4px 10px;font-size:13.5px}
+body #app .editor-search-info{font-size:12.5px;color:#4B5563}
+body #app .menu-editor-details .editor-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+body #app .editor-search-empty{margin:8px 0}
+body #app .editor-cat{padding:8px 0}
+body #app .editor-cat .cat-fold{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:6px 10px;border:1px solid #ECEDF0;border-radius:10px;background:#F4F5F7;color:#394150;font:inherit;font-size:13.5px;font-weight:600;text-align:left;cursor:pointer}
+body #app .editor-cat .cat-fold .cat-fold-text{flex:1;min-width:0;overflow-wrap:anywhere}
+body #app .editor-cat .cat-fold .cat-fold-chev{flex:none;display:inline-block;transition:transform .15s}
+body #app .editor-cat.is-folded .cat-fold .cat-fold-chev{transform:rotate(-90deg)}
+body #app .editor-cat .editor-cat-body{padding-top:10px}
+body #app .editor-cat.is-folded .editor-cat-body{display:none}
+body #app .editor-cat.is-filtered,body #app .editor-item.is-filtered{display:none!important}
+body #app form#f .actions:has([type=submit]){position:sticky;bottom:0;z-index:20;margin:14px -4px 0;padding:10px 4px calc(10px + env(safe-area-inset-bottom,0px));background:linear-gradient(to bottom,rgba(255,255,255,0),#fff 22%);}
+body #app form#f .actions:has([type=submit]) .btn{box-shadow:0 1px 4px rgba(17,24,39,.12)}
+@media(max-width:768px){
+  body #app form#f .actions:has([type=submit]){bottom:var(--mobile-nav-space,0px);padding-bottom:10px}
+  .mobile-nav-keyboard-open body #app form#f .actions:has([type=submit]),body.mobile-nav-keyboard-open #app form#f .actions:has([type=submit]){bottom:0}
+}

@@ -147,8 +147,11 @@
       var uid=A.collectionReceiver(group,o.orderId);
       if(quote&&uid!==quote.ownerUid)return close('收款設定已變更，請重新開啟付款');
       if(!uid||uid===o.payerUid)return close(uid?'你是這團的收款人':'這團尚未設定收款人');
-      var bill;
-      try{bill=A.settlement(data.orders,group).orders[o.orderId];}catch(error){return readFailed();}
+      var bill,ownCount=0,ownDue=0;
+      try{var settled=A.settlement(data.orders,group);bill=settled.orders[o.orderId];
+        // 2026-12-03 健檢 D-04：同一人在本團有 2 張以上訂單時，付款視窗多寫「共 N 張，合計 $Y」
+        Object.keys(data.orders||{}).forEach(function(k){var x=data.orders[k];if(x&&!x.cancelled&&x.userId===o.payerUid&&settled.orders[k]){ownCount++;ownDue+=settled.orders[k].due;}});
+      }catch(error){return readFailed();}
       if(!bill)return readFailed();
       var received=bill.lineDues.reduce(function(sum,amount,i){return sum+(data.paid&&data.paid[i]===true?amount:0);},0);
       var pending=bill.due-received,closed=A.groupClosed(group);
@@ -169,9 +172,9 @@
         if(closed!==A.groupClosed(data.group))return check();
         var profile=values[0],result=values[1];
         var name=profile&&profile.name||(uid===group.ownerUserId?group.owner:'收款人');
-        var detail={groupId:o.groupId,orderId:o.orderId,payerUid:o.payerUid,ownerUid:uid,ownerName:name,
+        var detail={groupId:o.groupId,orderId:o.orderId,payerUid:o.payerUid,ownerUid:uid,ownerName:name,ownerDept:profile&&typeof profile.department==='string'?profile.department.trim():'',
           title:group.title||o.title,due:bill.due,received:received,pending:pending,closed:closed,
-          info:result.info,infoError:result.infoError||null};
+          info:result.info,infoError:result.infoError||null,ownCount:ownCount,ownDue:ownDue};
         view=showPayment(detail,A.memberAvSlot(uid,name,'pay-dlg-av'),close,current);
         if(!closed)checkDeadline();
         if(current())window.dispatchEvent(new CustomEvent('lunch:paymentopen',{detail:Object.assign({element:view.element,close:close},detail)}));
@@ -196,14 +199,16 @@
     var ov=document.createElement('div');ov.className='pay-ov';
     ov.innerHTML='<section class="pay-dlg" role="dialog" aria-modal="true" aria-labelledby="payDlgT">'+
       '<button type="button" class="pay-x" data-pay-close aria-label="關閉">×</button>'+
-      '<div class="pay-to">'+(avatarHtml||'')+'<div><p class="pay-kicker">付款給</p><h2 id="payDlgT">'+esc(o.ownerName||'負責人')+'</h2></div></div>'+
+      '<div class="pay-to">'+(avatarHtml||'')+'<div><p class="pay-kicker">付款給</p><h2 id="payDlgT">'+esc(o.ownerName||'負責人')+(o.ownerDept?'（'+esc(o.ownerDept)+'）':'')+'</h2></div></div>'+
       (o.title?'<p class="pay-group">'+esc(o.title)+'</p>':'')+
       // 2026-11-28 使用者：金額不需要複製鈕（拿掉，只留數字）
       '<div class="pay-amt"><div><span>'+(o.closed?'待付金額':'預估待付金額')+'</span><b>'+money(o.pending)+'</b></div></div>'+
-      '<p class="pay-state" data-pay-state>應付 '+money(o.due)+' · 已收 '+money(o.received)+'</p>'+
+      '<p class="pay-state" data-pay-state>應付 '+money(o.due)+' · 已收 '+money(o.received)+'</p>'+(o.ownCount>1?'<p class="pay-state pay-own-total">你在這團共 '+o.ownCount+' 張，合計 '+money(o.ownDue)+'</p>':'')+
       (o.closed?'':'<p class="pay-note">團購還沒截止；截止後如果加了運費或折扣，金額可能會變。</p>')+
       '<div data-pay-body class="pay-loading" role="status">正在讀取收款資料…</div>'+
-      '<div class="pay-actions"><button type="button" class="btn primary" data-pay-close>完成</button></div>'+
+      // 2026-12-03 健檢 D-06：講清楚誰確認收款（不新增資料欄位），按鈕改「知道了」
+      '<p class="pay-note pay-confirm">轉帳後由團主核對收款，你不用再按任何按鈕。團主標記後，這裡會顯示已付款。</p>'+
+      '<div class="pay-actions"><button type="button" class="btn primary" data-pay-close>知道了</button></div>'+
       '</section>';
     document.body.appendChild(ov);document.body.style.overflow='hidden';
     var dlg=ov.querySelector('.pay-dlg'),body=ov.querySelector('[data-pay-body]'),alive=true;
@@ -286,7 +291,8 @@
     var name=title(m),h='<div class="pay-block pm-pay'+(large?' is-large':'')+'"'+(tabs?' role="tabpanel" id="pmPanel'+i+'" aria-labelledby="pmTab'+i+'"'+(i?' hidden':''):'')+'>';
     h+='<h3>'+esc(name)+'</h3>';
     if(m.type==='bank'&&m.name)h+='<div class="pay-row"><span>銀行</span><b>'+esc(m.name)+'</b></div>';
-    if(m.account)h+='<div class="pay-row"><span>帳號</span><b class="pay-acct">'+esc(m.account)+'</b><button type="button" class="pay-copy" data-copy="'+esc(m.type==='bank'?digits(m.account):m.account)+'" data-copy-what="帳號">複製</button></div>';
+    // 2026-12-03 健檢 A-07：有 QR 的付款方式也顯示號碼與複製鈕（複製純數字）
+    if(m.account)h+='<div class="pay-row"><span>帳號</span><b class="pay-acct">'+esc(m.account)+'</b><button type="button" class="pay-copy" data-copy="'+esc(m.type==='bank'||m.type==='jkopay'||/^[0-9 +-]+$/.test(m.account)?digits(m.account):m.account)+'" data-copy-what="帳號">複製</button></div>';
     if(m.qr)h+='<div class="pm-qr"><button type="button" class="pm-qr-btn" data-qr-zoom data-qr-name="'+esc(name)+'" aria-pressed="false" aria-label="放大 '+esc(name)+' QR Code"><img src="'+esc(m.qr)+'" alt="'+esc(name)+' QR Code"></button>'+
       '<div class="pm-qr-side"><span class="pm-qr-tip" data-qr-tip>點圖放大</span><a class="pm-save" download="foodjun-'+m.type+'-qr.'+(/^data:image\/png/.test(m.qr)?'png':'jpg')+'" href="'+esc(m.qr)+'">儲存圖片</a></div></div>';
     return h+'</div>';

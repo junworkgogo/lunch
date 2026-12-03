@@ -86,3 +86,42 @@
 .pm-pay[hidden]{display:none}
 .pm-note{text-align:center}
 @media(max-width:768px){.pay-dlg .pm-chip,.pay-dlg .pm-save{min-height:40px}}
+
+/* 2026-12-03 健檢 C-02／C-10：收錢卡片寫「已收／還差」；已收款＝萊姆綠打勾，其餘是動作鈕；提示附復原鈕 */
+body #app .pay-card .pay-owe{margin:8px 0 0;font-size:12.5px;font-weight:600;color:#394150;overflow-wrap:anywhere}
+body #app .pay-card .pay-owe.is-topup{color:#8a4b00}
+body #app .pay-card .pay-owe.is-refund{color:#394150}
+body #app .pay-card .pay-pill.is-none{background:#FFB867;color:#292929;border-color:transparent;font-weight:600;box-shadow:none}/* 2026-12-04 使用者指定：維持原本的淺橘（同「全已付清」） */
+body #app .pay-card.is-ok .pay-pill.is-ok,body #app .pay-card .pay-pill.is-ok{background:#fff;color:#302216;border-color:#d8d8d8;font-weight:600;box-shadow:none}
+body #app .pay-card .pay-pill.is-ok svg{color:#15803D;stroke:#15803D}
+body #app .pay-card .pay-pill:disabled{cursor:default}
+#toast.has-undo{display:flex;align-items:center;gap:12px}
+#toast .toast-undo{flex:none;min-height:28px;padding:0 12px;border:1px solid currentColor;border-radius:999px;background:#fff;color:#874616;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+#toast .toast-undo:focus-visible{outline:2px solid #874616;outline-offset:2px}
+
+/* 2026-12-03 健檢 F批（A-01／A-04／A-09／A-10）：個人資料視窗標題固定、欄位區自己捲動、儲存鈕與錯誤固定在底部；欄位錯誤顯示在欄位下方 */
+body .profile-dialog .member-editor{display:flex;flex-direction:column;padding:0;overflow:hidden;box-sizing:border-box}
+body .profile-dialog .member-editor>h2{flex:none;margin:0;padding:24px 56px 8px 24px}
+body .profile-dialog .member-editor>.profile-first-lead{flex:none;margin:0;padding:0 24px 8px}
+body .profile-dialog .profile-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 24px 12px}
+body .profile-dialog .profile-foot{flex:none;padding:10px 24px 18px;border-top:1px solid #ECEDF0;background:#fff}
+body .profile-dialog .profile-foot .btn{display:flex;width:100%;min-height:36px;justify-content:center}
+body .profile-dialog .profile-foot .member-status{margin:0 0 8px}
+body .profile-dialog .profile-foot .member-status[hidden]{display:none}
+.req-tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:4px;background:var(--bad-bg);color:var(--bad-ink);font-size:11px;font-style:normal;font-weight:600;line-height:18px;vertical-align:1px}
+.member-editor label .req-tag+input,.member-editor label .req-tag+*{margin-top:0}
+.member-editor .field-err,.member-payinfo .field-err{margin:4px 0 0;font-size:12.5px;line-height:1.5;color:var(--err);font-weight:500}
+.member-editor input.has-err,.member-payinfo input.has-err{border-color:var(--err)!important;background:var(--bad-bg)!important}
+.member-payinfo .pm-qr-field.has-err,.member-payinfo .pm-types.has-err{outline:1px solid var(--err);outline-offset:3px;border-radius:8px}
+@media(max-width:768px){
+  body .profile-dialog .member-editor>h2{padding:16px 52px 6px 16px}
+  body .profile-dialog .member-editor>.profile-first-lead{padding:0 16px 6px}
+  body .profile-dialog .profile-body{padding:0 16px 10px}
+  body .profile-dialog .profile-foot{padding:8px 16px 12px}
+  body .profile-dialog .profile-foot .btn{min-height:44px}
+  /* 手機：登出放在頭貼姓名區塊右上，第一屏就看得到（原本藏在個人資料最底） */
+  body .member-page .account-tab-panels .member-profile{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:'av name act' 'av edit edit' 'dept badge badge' 'mail mail mail'}
+  body .account-tab-panels .member-profile>.actions{margin:0;align-self:start}
+  body .account-tab-panels .member-profile>.actions .btn{min-height:32px;padding:0 12px}
+}
+.member-editor .field-err,.member-payinfo .field-err{margin-bottom:10px}

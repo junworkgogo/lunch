@@ -1,0 +1,21 @@
+/* 2026-12-03 健檢 B批：D-16 品名／選項分兩行、D-01 價格不折行、D-13 第 N 張與送出時間、D-12 手機已送出訂單收成摘要 */
+.ln-name{display:block;overflow-wrap:anywhere}
+.ln-opt{display:block;margin-top:1px;font-size:12px;line-height:1.45;font-weight:400;color:#5B6170;overflow-wrap:anywhere}
+.ob li{align-items:flex-start}
+.ob li>.ob-t{flex:1 1 auto;min-width:0}
+.ob li>span:last-child{flex:none;margin-left:auto;white-space:nowrap;text-align:right}
+.ob .oh>span:first-child{min-width:0;overflow-wrap:anywhere}
+.ob .oh>span:last-child{flex:none;white-space:nowrap}
+.ob .ob-meta{margin:2px 0 4px;font-size:12px;line-height:1.4;color:#5B6170}
+.ob .ob-meta b{font-weight:700;color:#394150}
+.member-order-items .ln-opt{margin-top:0}
+.pay-card .pay-t .ln-opt{font-size:12px}
+.mine-toggle{display:none}
+.pay-dlg .pay-own-total{font-weight:600;color:#394150}
+@media(max-width:768px){
+  .mine .mine-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:2px 0;border:0;background:none;font:inherit;font-size:14px;font-weight:700;color:#394150;text-align:left;cursor:pointer}
+  .mine-toggle .mt-act{flex:none;padding:3px 10px;border:1px solid #8B909A;border-radius:8px;background:#E9EBEF;font-size:12.5px;font-weight:600;color:#394150}
+  .mine>h2{display:none}
+  .mine:not(.is-open) .olist{display:none}
+  .mine.is-open .mine-toggle{margin-bottom:8px}
+}

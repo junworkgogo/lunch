@@ -179,7 +179,7 @@
         status('AI 正在讀加料區，約需 5–30 秒…');
         var data;
         try { data = await callAI(images); }
-        catch (err) { if (box.isConnected) status('AI 沒有接上（' + String(err.message || '服務不可用').slice(0, 40) + '），請手動填寫加料', true); return; }
+        catch (err) { if (window.console) console.warn('[toppings] AI 辨識失敗：', err); if (box.isConnected) status(err && err.message === '尚未登入' ? '請先登入再使用看圖帶入' : 'AI 暫時沒有回應，請稍後再試，或手動填寫加料', true); return; } // 2026-12-03 健檢 B-05：不把英文技術訊息秀給使用者
         if (!box.isConnected) return;
         if (!data.rows.length) { status('圖片裡沒有讀到加料，請換一張只拍加料區的清楚圖片，或手動填寫', true); return; }
         collect();
@@ -193,7 +193,7 @@
         status('✓ 已帶入 ' + data.rows.reduce(function (s, r) { return s + r.names.length; }, 0) + ' 種加料，請對照圖片確認後按「儲存店家」' + (data.warnings.length ? '。請再確認：' + data.warnings.join('、') : ''));
         if (window.LunchApp && window.LunchApp.toast) window.LunchApp.toast('✓ 加料已帶入，確認後記得儲存店家');
       } catch (e) {
-        if (box.isConnected) status('辨識失敗：' + (e.message || '請換清楚一點的圖片'), true);
+        if (window.console) console.warn('[toppings] 看圖帶入失敗：', e); if (box.isConnected) status('這張圖片讀不出來，請換一張清楚的照片，或手動填寫加料', true); // 2026-12-03 健檢 B-05
       } finally { working = false; if (box.isConnected) aiBtn.disabled = false; }
     });
     // 店家編輯器的「復原上一步」、圖片辨識菜單帶入都會發 input 事件 → 以菜單文字為準重畫（「找菜單」帶入會保留原本的加料行，見 index.html keepSharedLines）

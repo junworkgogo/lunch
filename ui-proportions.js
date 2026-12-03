@@ -4,9 +4,10 @@
   var selector='.home-switch,.shop-categories,.member-order-filters,.shop-category-choice,.tabsx,.tabs,.account-tab-list';
   var pending=false,observed=new Set();
   var resize=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;
+  /* 2026-12-03 健檢 C-19：叫餐彙整的「複製叫餐文字」(#copySum) 改成有字的主要按鈕，不再縮成圖示 */
   /* 2026-11-28：複製「團購分享連結」（#copyLink）用鏈結圖示，其他複製鈕維持兩個方框的複製圖示 */
   function compactCopyButtons(){
-    document.querySelectorAll('[data-shop-copy],#copyLink,#copySum,.pay-copy[data-copy],[data-waiting-copy]').forEach(function(button){
+    document.querySelectorAll('[data-shop-copy],#copyLink,.pay-copy[data-copy],[data-waiting-copy]').forEach(function(button){
       if(button.childElementCount===1&&button.firstElementChild.matches('svg[data-copy-icon]'))return;
       var text=button.textContent.trim(),what=button.getAttribute('data-copy-what'),label=button.dataset.copyLabel||(what?'複製'+what:'')||button.getAttribute('aria-label')||button.getAttribute('title')||text||'複製';
       button.dataset.copyLabel=label;

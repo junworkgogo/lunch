@@ -155,7 +155,13 @@
     var originalTotal = A.orderTotal(order);
     var paid = context.paid && context.paid[context.orderId];
     var paidCount = originals.filter(function (_, index) { return paid && paid[index] === true; }).length;
-    var status = paidCount === originals.length ? '已收款' : paidCount ? '部分收款' : '未收款';
+    // 2026-12-03 健檢 C-02：狀態改用「已收多少錢」說明，跟收錢卡片同一個數字
+    var billNow = A.settlement(context.orders || {}, group).orders[context.orderId];
+    var receivedNow = A.receivedAmount ? A.receivedAmount(group, context.orderId, order, billNow, paid) : 0;
+    var dueNow = billNow ? billNow.due : originalTotal;
+    var status = A.isCollectionPayer(group, order, context.orderId) ? '付款人，不用收款' : receivedNow <= 0 && !paidCount ? '未收款' : receivedNow === dueNow ? '已收款' :
+      receivedNow > dueNow ? '已收 ' + A.money(receivedNow) + '，需退 ' + A.money(receivedNow - dueNow) :
+      '已收 ' + A.money(receivedNow) + '，還差 ' + A.money(dueNow - receivedNow);
 
     return new Promise(function (resolve) {
       var opener = context.opener || document.activeElement;
@@ -168,7 +174,7 @@
         (!available.length ? ' disabled' : '') + '>新增品項</button></div>' +
         '<footer class="aoe-footer"><div class="aoe-totals" aria-live="polite"><span>原餐點金額 <b>' + A.money(originalTotal) + '</b></span>' +
         '<span>新餐點金額 <b data-aoe-total></b></span></div>' +
-        '<p>目前' + status + '。只有金額改變的品項會改回未收款。</p>' +
+        '<p>目前' + status + '。已收的錢會保留，改完後卡片會寫還差多少或需退多少。</p>' +
         '<p class="aoe-error" role="alert" data-aoe-error hidden></p>' +
         '<div class="modal-actions aoe-actions"><button type="button" class="btn" data-aoe-cancel>取消</button>' +
         '<button type="button" class="btn primary" data-aoe-review>確認修改</button></div></footer>' +
@@ -384,16 +390,23 @@
           return;
         }
         var newTotal = result.reduce(function (sum, line) { return sum + A.lineTotal(line); }, 0);
-        var info = paidPlan(result), refund = Math.max(0, info.paidBefore - newTotal);
+        var info = paidPlan(result);
+        var nextOrders = Object.assign({}, context.orders || {});
+        nextOrders[context.orderId] = Object.assign({}, order, { items: result });
+        var billNew = A.settlement(nextOrders, group).orders[context.orderId];
+        var newDue = billNew ? billNew.due : newTotal;
+        var refund = Math.max(0, receivedNow - newDue);
         var message = ['原餐點金額 ' + A.money(originalTotal) + '，新餐點金額 ' + A.money(newTotal) + '。'];
-        if (info.changed.length) message.push('金額有變、改回未收款：' + info.changed.join('、') + '。');
+        if (newDue !== newTotal) message.push('加上運費和折扣後，' + order.name + ' 要付 ' + A.money(newDue) + '。');
+        if (info.changed.length) message.push('金額有變的品項：' + info.changed.join('、') + '。');
         if (info.removed.length) message.push('移除了已收款的品項：' + info.removed.join('、') + '。');
-        if (info.paidBefore > 0 && (info.changed.length || info.removed.length || newTotal !== originalTotal)) {
-          var diff = info.paidBefore - newTotal;
-          message.push('原本已收 ' + A.money(info.paidBefore) + (diff > 0 ? '，比新金額多收 ' + A.money(diff) + '，記得退款。' :
-            diff < 0 ? '，還要再收 ' + A.money(-diff) + '。' : '，剛好等於新金額。'));
+        if (receivedNow > 0 && !A.isCollectionPayer(group, order, context.orderId)) {
+          var diff = newDue - receivedNow;
+          if (diff > 0) message.push('原本已收 ' + A.money(receivedNow) + '，改完後還差 ' + A.money(diff) + '。');
+          else if (diff < 0) message.push('原本已收 ' + A.money(receivedNow) + '，比新金額多收 ' + A.money(-diff) + '，記得退款。');
+          else if (info.changed.length || info.removed.length) message.push('原本已收 ' + A.money(receivedNow) + '，剛好等於新金額。');
+          else message.push('已收款的品項維持已收。');
         }
-        if (info.paidBefore > 0 && !info.changed.length && !info.removed.length) message.push('已收款的品項維持已收。');
         confirm('儲存訂單修改？', message.join('\n'), '儲存修改', button, function () {
           close({ items: result, paid: info.plan, refund: refund });
         });

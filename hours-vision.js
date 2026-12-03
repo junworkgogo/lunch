@@ -169,8 +169,9 @@
         try { data = await callAI(images); }
         catch (err) {
           if (!row.isConnected) return;
-          status('AI 沒有接上（' + String(err.message || '服務不可用').slice(0, 40) + '），改用免費文字辨識…');
-          data = await callOCR(images, function (p) { if (row.isConnected) status('免費文字辨識中 ' + p + '%…'); });
+          if (window.console) console.warn('[hours-vision] AI 辨識失敗，改用 OCR：', err); // 2026-12-03 健檢 B-05：技術細節只進 console
+          status('AI 暫時沒有回應，已改用免費辨識（準確度較低）…');
+          data = await callOCR(images, function (p) { if (row.isConnected) status('免費辨識中 ' + p + '%（AI 暫時沒有回應，準確度較低）…'); });
         }
         if (!row.isConnected) return;
         var out = toValue(data.map);
@@ -183,13 +184,14 @@
         sh.value = out.value;
         sh.dispatchEvent(new Event('input', { bubbles: true }));
         sh.dispatchEvent(new Event('change', { bubbles: true }));
-        var note = '✓ ' + data.source + ' 已帶入' + (data.ocr ? '（AI 沒有接上，準確度較低）' : '') + '，請對照圖片確認後按「儲存店家」';
+        var note = '✓ ' + data.source + ' 已帶入' + (data.ocr ? '（AI 暫時沒有回應，已改用免費辨識，準確度較低）' : '') + '，請對照圖片確認後按「儲存店家」';
         if (out.groups > 1) note += '。各天時間不同，以文字帶入';
         if (data.warnings.length) note += '。請再確認：' + data.warnings.join('、');
         status(note);
         if (window.LunchApp && window.LunchApp.toast) window.LunchApp.toast('✓ 營業時間已帶入，確認後記得儲存店家');
       } catch (e) {
-        if (row.isConnected) status('辨識失敗：' + (e.message || '請換清楚一點的截圖'), true);
+        if (window.console) console.warn('[hours-vision] 辨識失敗：', e);
+        if (row.isConnected) status('這張照片辨識不出來，請換一張清楚的照片或自己輸入', true);
       } finally { if (row.isConnected) busy(false); }
     });
   }

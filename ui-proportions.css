@@ -36,7 +36,11 @@ body #app .admin-navigation{display:flex;align-items:center;flex-wrap:wrap;gap:1
 body #app .admin-navigation #tx{margin:0;max-width:100%}
 body #app .admin-navigation>.admin-order-link{flex:none;margin:0;min-height:34px;padding:6px 14px;background:var(--accent-bright,#ffb75e);color:#252525;border-color:transparent}
 body #app .summary-copy-panel{margin:0 0 24px}
-body #app .summary-copy-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+body #app .summary-copy-toolbar{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-bottom:14px}
+/* 2026-12-03 健檢 C-19：複製叫餐文字是這頁最主要的動作，放在勾選框上方、有字的橘色主要按鈕 */
+body #app .summary-copy-toolbar .copy-sum-main{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 16px;font-size:14px}
+body #app .summary-copy-toolbar .copy-sum-main.is-done{background:#fff!important;border-color:#d8cfc4!important;color:#302216!important}
+body #app .summary-copy-toolbar .summary-copy-fields{width:100%;flex:none}
 body #app .summary-copy-fields{display:flex;align-items:center;flex:1;flex-wrap:wrap;gap:4px 14px;min-width:min(100%,240px);padding:0;border:0;margin:0}
 body #app .summary-copy-fields legend{float:left;width:100%;font-size:12px;color:var(--muted);margin-bottom:4px}
 body #app .summary-copy-fields label{display:inline-flex;align-items:center;gap:6px;min-height:30px;font-size:13px;white-space:nowrap;cursor:pointer}
@@ -205,4 +209,19 @@ body #app .shop-free-shipping .fld{margin:0}
   body #app .editor-item .editor-status{justify-self:start;align-self:center}
   body #app .editor-item-notes{grid-template-columns:minmax(0,1fr)}
   body #app .editor-item input:not([type=checkbox]){font-size:16px}
+}
+
+/* 2026-12-03 健檢 C-21：管理頁不再放像分頁的橘色「點餐」鈕，改成團名旁的文字連結 */
+/* 2026-12-04 使用者指定：「前往點餐頁 →」做成跟「全已付清」同色的淺橘按鈕 */
+body #app .admin-title-row .admin-order-textlink{flex:none;display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border-radius:8px;background:#FFB867;color:#292929;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+body #app .admin-title-row .admin-order-textlink:hover{filter:brightness(.97);color:#292929}
+@media(max-width:768px){body #app .admin-title-row .admin-order-textlink{display:inline-flex;align-items:center;min-height:36px}}
+
+/* 2026-12-03 健檢 手機：分頁按鈕至少 40px（首頁分頁、我的訂單分頁、店家篩選與餐點／飲品切換、團管理分頁、菜單分類分頁）；桌機不動 */
+@media(max-width:768px){
+body #app :is(.home-switch.home-switch-three,.shop-categories,.member-order-filters)>:is(a,button),body .shop-category-choice span,body #app :is(.tabsx,.tabs)>:is(button,a),body #app .tabsx>.admin-tab-group>button{height:40px;min-height:40px;padding:4px 14px;font-size:13.5px;line-height:24px}
+body #app :is(.home-switch.home-switch-three,.shop-categories,.member-order-filters)>:is(a,button):not([aria-current=page]):not([aria-pressed=true]),body #app :is(.tabsx,.tabs)>:is(button,a):not([aria-current=true]),body #app .tabsx>.admin-tab-group>button:not([aria-current=true]){color:#595959}
+body #app :is(.tabsx,.tabs),body #app :is(.home-switch.home-switch-three,.shop-categories,.member-order-filters),body .shop-category-choice{min-height:48px}
+body #app #tx.admin-page-tabs .admin-tab-group>button{padding:4px 14px;font-size:13.5px}
+body #app :is(.tabsx,.tabs)::before,body #app :is(.home-switch.home-switch-three,.shop-categories,.member-order-filters)::before{inset:4px auto 4px 0}
 }
