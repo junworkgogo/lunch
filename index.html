@@ -511,7 +511,7 @@ a{color:#394150}
 <link rel="stylesheet" href="members.css?v=20261125own2">
 <link rel="stylesheet" href="theme.css?v=20261117smile">
 <link rel="stylesheet" href="menu-vision.css?v=20261117a">
-<link rel="stylesheet" href="pos.css?v=20261117pos1">
+<link rel="stylesheet" href="pos.css?v=20261207required">
 <link rel="stylesheet" href="glass.css?v=20261125note">
 <link rel="stylesheet" href="hours-editor.css?v=20261123hours1">
 <link rel="stylesheet" href="toppings.css?v=20261123tp1">
@@ -532,7 +532,7 @@ a{color:#394150}
 <link rel="stylesheet" href="ui-proportions.css?v=20261204fix2">
 <link rel="stylesheet" href="pay-methods.css?v=20261204fix2">
 <link rel="stylesheet" href="order-lines.css?v=20261204fix2">
-<link rel="stylesheet" href="cart-order.css?v=20261204fix4">
+<link rel="stylesheet" href="cart-order.css?v=20261207edit">
 <link rel="stylesheet" href="menu-editor.css?v=20261204fix2">
 </head>
 <body>
@@ -640,7 +640,9 @@ function ask(o){
     ov.innerHTML='<div class="modal'+(o.danger?' is-danger':'')+'" role="dialog" aria-modal="true" aria-labelledby="mdT">'+(o.danger?'<div class="modal-ic" aria-hidden="true">'+I('trash',22)+'</div>':'')+'<h2 id="mdT">'+esc(o.title)+'</h2>'+(o.body?'<p>'+esc(o.body)+'</p>':'')+(o.input?'<input id="mdIn" type="'+(o.input==='password'?'password':'text')+'" inputmode="'+(o.numeric?'numeric':'text')+'" autocomplete="off" aria-label="'+esc(o.title)+'">':'')+'<p class="err" id="mdErr" role="alert" hidden></p><div class="modal-actions"><button type="button" class="btn" data-r="0">'+esc(o.cancelText||'取消')+'</button>'+(o.altText?'<button type="button" class="btn" data-r="2">'+esc(o.altText)+'</button>':'')+'<button type="button" class="btn '+(o.danger?'dangerfill':'primary')+'" data-r="1">'+esc(o.okText||'確定')+'</button></div></div>';
     var prev=document.activeElement;
     document.body.appendChild(ov);
-    function done(r){document.removeEventListener('keydown',key);ov.parentNode.removeChild(ov);if(prev&&prev.focus)prev.focus();res(r);}
+    function done(r){if(!ov.parentNode)return;document.removeEventListener('keydown',key);window.removeEventListener('hashchange',cancelAsk);ov.remove();if(prev&&prev.isConnected&&prev.focus)prev.focus();res(r);}
+    function cancelAsk(){done(false);}
+    window.addEventListener('hashchange',cancelAsk);
     function key(e){
       if(e.key==='Escape')done(false);
       if(e.key==='Tab'){var f=ov.querySelectorAll('button,input');if(!f.length)return;var first=f[0],last=f[f.length-1];
@@ -895,6 +897,19 @@ function keepSharedLines(oldText,newText){
 function legacyMenuText(menu){
   return menu.map(function(c){return '{'+c.c+'}\n'+c.items.map(function(it){return it.v?it.n+', '+it.v.map(function(x){return x[0]+' '+x[1];}).join(', '):it.n+', '+it.p;}).join('\n');}).join('\n');
 }
+function isDrinkShop(shop){return !!shop&&(shopCategory(shop)==='drink'||window.LunchShopContact.cuisinesOf(shop).includes('drink'));}
+function ensureDrinkGroups(groups){
+  ['甜度','冰塊'].forEach(function(name){
+    var matches=groups.filter(function(g){return optionGroupKey(g.n)===name;});
+    if(!matches.length){var choices=name==='甜度'?['無糖','一分糖','微糖','半糖','少糖','全糖']:['去冰','微冰','少冰','正常','常溫'];groups.push({n:name,req:true,o:choices.map(function(n){return {n:n,add:0};})});}
+    else matches.forEach(function(g){g.req=true;});
+  });
+  return groups;
+}
+function missingDrinkChoices(item){
+  var options=lineOpts(item),hot=options.some(function(o){return optionGroupKey(o.group)==='溫度'&&/^(熱|熱飲|熱的)$/.test(String(o.choice||'').trim());});
+  return ['甜度','冰塊'].some(function(name){return !(hot&&name==='冰塊')&&!options.some(function(o){return optionGroupKey(o.group)===name;});});
+}
 function menuOf(shop){
   return arr(shop&&shop.menu).map(function(c){var co={c:c.c,items:arr(c.items).map(function(it){
     var o={n:it.n,p:Number(it.p)||0,so:!!it.so,g:arr(it.g).map(function(g){return {n:g.n,req:!!g.req,o:arr(g.o).map(function(x){return {n:x.n,add:Number(x.add)||0};})};})};
@@ -902,6 +917,7 @@ function menuOf(shop){
       var vs=arr(it.v).map(function(x){return arr(x);}),min=Math.min.apply(null,vs.map(function(x){return Number(x[1]);}));
       o.p=min;o.g=[{n:'規格',req:true,o:vs.map(function(x){return {n:x[0],add:Number(x[1])-min};})}].concat(o.g);
     }
+    if(isDrinkShop(shop))ensureDrinkGroups(o.g);
     if(it.d)o.d=String(it.d);
     if(it.h)o.h=String(it.h);
     return o;})};if(c.d)co.d=String(c.d);if(c.h)co.h=String(c.h);return co;});
@@ -2050,7 +2066,7 @@ function pageNew(root,q){
         var menu=parseMenu(latest.menuText);
         if(!menu.count){er('這家店還沒有菜單，請先到店家頁補上品項');return;}
         var gid=DB.newId(),now2=now();
-        var snapshot={name:latest.name,address:latest.address||'',phone:latest.phone||'',tags:latest.tags||'',hours:latest.hours||'',promos:latest.promos||'',menu:menu.cats,cuisine:C.cuisinesOf(latest)[0],cuisines:C.cuisinesOf(latest),otherCuisine:latest.otherCuisine||''};
+        var snapshot={category:shopCategory(latest),name:latest.name,address:latest.address||'',phone:latest.phone||'',tags:latest.tags||'',hours:latest.hours||'',promos:latest.promos||'',menu:menu.cats,cuisine:C.cuisinesOf(latest)[0],cuisines:C.cuisinesOf(latest),otherCuisine:latest.otherCuisine||''};
         var shopThreshold=parseFreeShippingThreshold(latest.freeShippingThreshold);
         if(Number.isFinite(shopThreshold)&&shopThreshold>0)snapshot.freeShippingThreshold=shopThreshold;
         snapshot=Object.assign(snapshot,C.snapshot(latest),C.deliverySnapshot(latest));
@@ -2111,7 +2127,7 @@ function pageGroup(root,gid){
   // 2026-12-03 健檢 D-02／D-04／D-12：保留起來的購物車、正在詢問中、手機已送出訂單是否展開
   var stash=null,asking=false,mineOpen=false;
   var minePaid={},minePaidOff={},paymentOrderId='';
-  var menu=[],itemIdx={},cart=[],closePicker=null,closeSuccessDialog=null,menuEl,linesEl;
+  var menu=[],itemIdx={},cart=[],closePicker=null,closeSuccessDialog=null,closeOrderEdit=null,menuEl,linesEl;
   root.innerHTML='<div class="page"><p class="muted">載入中…</p></div>';
   var $=function(s){return root.querySelector(s);};
   function mounted(){return pageAlive&&built&&group&&!group.deleted&&root.isConnected!==false&&!!$('#submit');}
@@ -2205,6 +2221,7 @@ function pageGroup(root,gid){
     toast('已還原你上次沒送出的 '+back.length+' 項餐點');
   }
   function setEditing(o){
+    if(!o&&closeOrderEdit)closeOrderEdit();
     editingId=o?o.id:null;$('#editing').hidden=!o;if(o){$('#editWho').textContent=o.name;var mn=myOrderList(),ni=mn.findIndex(function(x){return x.id===o.id;});$('#editNth').textContent=(mn.length>1&&ni>=0)?'第 '+(ni+1)+' 張':'';}// 2026-12-03 健檢 D-08：同一人有兩張以上時寫出正在改第幾張
     $('#submit').textContent=o?'更新訂單':'送出訂單';syncBarSubmit(cart.length);
   }
@@ -2213,6 +2230,35 @@ function pageGroup(root,gid){
     for(var k in itemIdx){var ref=itemIdx[k];if(ref.it.n!==name)continue;byName.push(k);if(ref.cat===cat)exact.push(k);}
     var matches=exact.length?exact:byName;return matches.length===1?matches[0]:null;
   }
+  function openOrderEditDialog(){
+    if(closeOrderEdit)return;
+    var panel=$('#cart'),home=panel.parentNode,next=panel.nextSibling,previous=document.activeElement;
+    var wasOpen=panel.classList.contains('open'),barExpanded=$('#bar').getAttribute('aria-expanded');
+    var overflow=document.body.style.overflow,wrap=$('#wrap'),wasInert=wrap.inert;
+    var overlay=document.createElement('div'),closeButton=document.createElement('button');
+    overlay.className='order-edit-overlay';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label','修改已送出的訂單');
+    closeButton.type='button';closeButton.className='order-edit-close';closeButton.setAttribute('aria-label','關閉修改視窗');closeButton.textContent='×';
+    root.appendChild(overlay);overlay.appendChild(panel);panel.appendChild(closeButton);
+    document.body.style.overflow='hidden';wrap.inert=true;
+    function cancel(){if(!submitting)$('#editCancel').click();}
+    function key(e){
+      if(closePicker||document.querySelector('.modal-ov'))return;
+      if(e.key==='Escape'){e.preventDefault();cancel();return;}
+      if(e.key!=='Tab')return;
+      var focusable=Array.from(panel.querySelectorAll('button,input,select,textarea,[tabindex="0"]')).filter(function(el){return !el.disabled&&el.getClientRects().length;});
+      var first=focusable[0],last=focusable[focusable.length-1];
+      if(!first)return;
+      if(!panel.contains(document.activeElement)||(e.shiftKey?document.activeElement===first:document.activeElement===last)){e.preventDefault();(e.shiftKey?last:first).focus();}
+    }
+    closeOrderEdit=function(){
+      if(closePicker)closePicker();
+      document.removeEventListener('keydown',key);wrap.inert=wasInert;
+      home.insertBefore(panel,next);panel.classList.toggle('open',wasOpen);$('#bar').setAttribute('aria-expanded',barExpanded);closeButton.remove();overlay.remove();document.body.style.overflow=overflow;closeOrderEdit=null;
+      if(previous&&previous.isConnected)previous.focus({preventScroll:true});
+    };
+    closeButton.addEventListener('click',cancel);overlay.addEventListener('click',function(e){if(e.target===overlay)cancel();});
+    document.addEventListener('keydown',key);closeButton.focus({preventScroll:true});
+  }
   function loadOrder(o){
     setEditing(o);$('#uname').value=currentUser?(currentUser.name||currentUser.displayName||o.name):o.name;if(window.LunchTraditional)$('#uname').value=window.LunchTraditional($('#uname').value);
     cart=arr(o.items).map(function(it,i){
@@ -2220,11 +2266,11 @@ function pageGroup(root,gid){
       var unit=lineUnit(it),adds=opts.reduce(function(s,x){return s+x.add;},0);
       return {ik:findIk(it.cat,it.item)||('x'+i),cat:it.cat,item:it.item,base:it.base!=null?Number(it.base):unit-adds,options:opts,note:it.note||'',qty:Number(it.qty)||1};
     });
-    update();$('#cart').classList.toggle('open',true);$('#bar').setAttribute('aria-expanded','true');
+    update();
     if(!mounted()||groupClosed(group)||!mayJoinGroup(group)||menuStale)return;
-    // 2026-12-03 健檢 D-08：桌機手機一樣，整張訂單載入購物車，不再自動跳出第一個品項的視窗
+    // 2026-12-07 整張訂單以修改視窗顯示；單品的選項仍由品項旁「修改」開啟
     if(!stash)clearSavedCart();
-    toast('點品項旁的「修改」，改好後按「更新訂單」');
+    openOrderEditDialog();
   }
   function itemsHtml(o){return '<ul>'+arr(o.items).map(function(it){return '<li><span class="ob-t">'+lineHtml(it,' ×'+it.qty)+(it.note?'<span class="lnote">備註：'+esc(it.note)+'</span>':'')+'</span><span>'+money(lineTotal(it))+'</span></li>';}).join('')+'</ul>';}
 
@@ -2393,7 +2439,7 @@ function pageGroup(root,gid){
   function openPicker(ik,opener,line){
     var ref=itemIdx[ik],it=ref&&ref.it;
     var name=line?line.item:it.n,base=line?line.base:it.p,qn=line?line.qty:1;
-    var groups=it?it.g:[],sel=groups.map(function(){return [];});
+    var groups=it?it.g:isDrinkShop(group.shop)?ensureDrinkGroups([]):[],sel=groups.map(function(){return [];});
     if(line){
       groups=groups.map(function(g){return {n:g.n,req:g.req,o:g.o.slice()};});
       // Keep the saved choices and their prices when the current menu has changed.
@@ -2414,7 +2460,7 @@ function pageGroup(root,gid){
         sel[gi].push(oi);
       });
     }
-    var required=groups.map(function(g,gi){return g.req&&(!line||sel[gi].length>0);});
+    var required=groups.map(function(g,gi){return g.req&&(isDrinkShop(group.shop)&&['甜度','冰塊'].includes(optionGroupKey(g.n))||!line||sel[gi].length>0);});
     var iceGroups=groups.map(function(g){return optionGroupKey(g.n)==='冰塊';});
     var temperatureGroups=groups.map(function(g){
       var label=String(g.n||'').replace(/固定|限定|限制|僅|只|限|[\s/／]/g,'');
@@ -2576,7 +2622,7 @@ function pageGroup(root,gid){
       if(!$('#nameErr').hidden||!$('#cartErr').hidden){cartEl.classList.toggle('open',true);bar.setAttribute('aria-expanded','true');}
     });
     uname.addEventListener('input',function(){$('#nameErr').hidden=true;uname.removeAttribute('aria-invalid');});
-    $('#editCancel').addEventListener('click',function(){setEditing(null);resetCart();});
+    $('#editCancel').addEventListener('click',function(){if(submitting)return;setEditing(null);resetCart();});
     $('#submit').addEventListener('click',function(){
       if(menuBusy||submitting||!mounted())return;
       if(!mayJoinGroup(group)){toast('你尚未列入本團參加名單',true);refresh();return;}
@@ -2590,6 +2636,10 @@ function pageGroup(root,gid){
       if(name)uname.removeAttribute('aria-invalid');else uname.setAttribute('aria-invalid','true');
       if(!name){uname.focus();return;}
       if(!okCart)return;
+      if(isDrinkShop(group.shop)){
+        var missingDrink=cart.find(missingDrinkChoices);
+        if(missingDrink){toast('請先選擇「'+missingDrink.item+'」的甜度與冰塊',true);openPicker(missingDrink.ik,null,missingDrink);return;}
+      }
       var stopped=cart.filter(function(l){return sold(l.ik);});
       if(stopped.length){
         toast('「'+stopped.map(function(l){return l.item;}).filter(function(v,i,a){return a.indexOf(v)===i;}).join('、')+'」已停售，請先從購物車刪除再送出',true);
@@ -2600,20 +2650,20 @@ function pageGroup(root,gid){
       var priorMine=editingId?[]:myOrderList();
       if(priorMine.length){
         if(asking)return;
-        var openOnes=priorMine.filter(function(o){return !orderHasReceived(o);}),target=openOnes[openOnes.length-1],pr;
+        var openOnes=priorMine.filter(function(o){return !orderHasReceived(o)&&(!isDrinkShop(group.shop)||!arr(o.items).some(missingDrinkChoices));}),target=openOnes[openOnes.length-1],pr;
         asking=true;
         if(target){
           var nPrior=priorMine.length;
           pr=ask({title:'要加進原本那張訂單嗎？',body:(nPrior>1?'你在這團已經有 '+nPrior+' 張訂單，最新一張（'+sentText(target.createdAt)+'，'+money(orderTotal(target))+'）':'你在這團已經有一張訂單（'+money(orderTotal(target))+'）')+'。這次的餐點要加進'+(nPrior>1?'那一張':'原本那張')+'，還是另開一張？',okText:'加進原本那張',altText:'另開一張',cancelText:'取消'});
         }else{
-          pr=ask({title:'這次會另開一張訂單',body:'你在這團原本的訂單團主已收款，不能再加品項，這次的餐點會另開一張新的訂單。',okText:'確認送出',cancelText:'取消'}).then(function(r){return r?'alt':false;});
+          pr=ask({title:'這次會另開一張訂單',body:'你在這團原本的訂單已收款或尚未補齊糖冰選項，這次會另開一張新的訂單。若要補齊舊訂單，請先按那張訂單的「修改」。',okText:'確認送出',cancelText:'取消'}).then(function(r){return r?'alt':false;});
         }
         pr.then(function(r){asking=false;if(!r||!mounted())return;proceed(r===true?target.id:'');});
         return;
       }
       proceed('');
       function proceed(mergeId){
-      if(mergeId){var tg=orders[mergeId];if(!tg||!mayEditOrder(gid,mergeId,tg)||orderHasReceived(Object.assign({id:mergeId},tg))){toast('原本那張訂單已經不能再加品項，請重新送出',true);refresh();return;}if(groupClosed(group)){toast('這個團已截止',true);refresh();return;}}
+      if(mergeId){var tg=orders[mergeId];if(!tg||!mayEditOrder(gid,mergeId,tg)||orderHasReceived(Object.assign({id:mergeId},tg))||(isDrinkShop(group.shop)&&arr(tg.items).some(missingDrinkChoices))){toast('原本那張訂單已經不能再加品項，請重新送出',true);refresh();return;}if(groupClosed(group)){toast('這個團已截止',true);refresh();return;}}
       var editId=editingId||mergeId,ex=editId?orders[editId]:null;
       if(mergeId)name=ex.name;
       var items=[],total=0;
@@ -2692,6 +2742,7 @@ function pageGroup(root,gid){
   }
   var scrollOff=null,orderOff=null;
   function revokeAccess(){
+    if(closeOrderEdit)closeOrderEdit();
     group=null;orders={};cart=[];stash=null;menu=[];itemIdx={};editingId=null;
     Object.keys(minePaidOff).forEach(function(id){minePaidOff[id]();});minePaidOff={};minePaid={};
     if(orderOff){orderOff();orderOff=null;}
@@ -3277,7 +3328,7 @@ function route(){
   }catch(e){app.innerHTML='<div class="page">'+emptyBox('頁面暫時無法開啟，請重新整理。','<br><a class="btn primary" href="#/">回首頁</a>')+'</div>';}
 }
 window.LunchShopContact.bindActions(app,copyText,toast);
-window.LunchApp={homeHero:homeHero,homeTabs:homeTabs,arr:arr,optionGroupKey:optionGroupKey,lineUnit:lineUnit,lineOpts:lineOpts,isSoldOut:isSoldOut,money:money,ask:ask,keepSharedLines:keepSharedLines,memberAvSlot:memberAvSlot,collectionReceiver:collectionReceiver,isCollectionPayer:isCollectionPayer,receivedAmount:receivedAmount,payState:payState,mergeOrdersInto:mergeOrdersInto,firebaseConfig:FIREBASE_CONFIG,initFirebase:FbDB.init,firebaseReady:FbDB.init,setRouteGuard:function(fn){routeGuard=fn;},DB:DB,LS:LS,K:K,parseMenu:parseMenu,parseGroup:parseGroup,normLine:normLine,BULLET:BULLET,fieldErr:fieldErr,clearFieldErr:clearFieldErr,exampleMenu:EXAMPLE_MENU,menuOf:menuOf,settlement:settlement,orderTotal:orderTotal,lineTotal:lineTotal,lineLabel:lineLabel,lineHtml:lineHtml,liveOrders:liveOrders,peopleCount:peopleCount,groupClosed:groupClosed,now:now,esc:esc,toast:toast,dismissInfoToast:dismissInfoToast,fail:fail,shareUrl:shareUrl,parseHash:parseHash,getUser:function(){return currentUser;},setUser:function(user){currentUser=user||null;window.dispatchEvent(new CustomEvent('lunch:userchange',{detail:currentUser}));route();},registerRoute:function(name,handler){extraRoutes[name]=handler;},route:route};
+window.LunchApp={isDrinkShop:isDrinkShop,ensureDrinkGroups:ensureDrinkGroups,homeHero:homeHero,homeTabs:homeTabs,arr:arr,optionGroupKey:optionGroupKey,lineUnit:lineUnit,lineOpts:lineOpts,isSoldOut:isSoldOut,money:money,ask:ask,keepSharedLines:keepSharedLines,memberAvSlot:memberAvSlot,collectionReceiver:collectionReceiver,isCollectionPayer:isCollectionPayer,receivedAmount:receivedAmount,payState:payState,mergeOrdersInto:mergeOrdersInto,firebaseConfig:FIREBASE_CONFIG,initFirebase:FbDB.init,firebaseReady:FbDB.init,setRouteGuard:function(fn){routeGuard=fn;},DB:DB,LS:LS,K:K,parseMenu:parseMenu,parseGroup:parseGroup,normLine:normLine,BULLET:BULLET,fieldErr:fieldErr,clearFieldErr:clearFieldErr,exampleMenu:EXAMPLE_MENU,menuOf:menuOf,settlement:settlement,orderTotal:orderTotal,lineTotal:lineTotal,lineLabel:lineLabel,lineHtml:lineHtml,liveOrders:liveOrders,peopleCount:peopleCount,groupClosed:groupClosed,now:now,esc:esc,toast:toast,dismissInfoToast:dismissInfoToast,fail:fail,shareUrl:shareUrl,parseHash:parseHash,getUser:function(){return currentUser;},setUser:function(user){currentUser=user||null;window.dispatchEvent(new CustomEvent('lunch:userchange',{detail:currentUser}));route();},registerRoute:function(name,handler){extraRoutes[name]=handler;},route:route};
 window.addEventListener('hashchange',route);
 window.__lunch={parseMenu:parseMenu,menuOf:menuOf,legacyMenuText:legacyMenuText,demo23Text:demo23Text,DEMO_MENU:DEMO_MENU,DEMO_TEA_TEXT:DEMO_TEA_TEXT};
 if(!FIREBASE_CONFIG)ensureSeed();
@@ -3293,8 +3344,8 @@ if(!window.LUNCH_DEFER_BOOT&&parseHash().parts[0]!=='my-groups')route();
 <script src="happy-rain.js?v=20261119faces1"></script>
 <script src="interface.js?v=20261204fix2"></script>
 <script src="participants.js?v=20261126settings2"></script>
-<script src="order-assignment.js?v=20261204fix2"></script>
-<script src="admin-order-editor.js?v=20261204fix2"></script>
+<script src="order-assignment.js?v=20261207receiver"></script>
+<script src="admin-order-editor.js?v=20261207drink"></script>
 <script src="pay.js?v=20261204fix2"></script>
 <script src="mascot.js?v=20261119refined3"></script>
 <script src="account-tabs.js?v=20261126a"></script>

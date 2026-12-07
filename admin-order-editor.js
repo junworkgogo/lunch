@@ -71,14 +71,17 @@
     }) : [];
     var originalAdd = row.originalOptions.reduce(function (sum, option) { return sum + option.add; }, 0);
     row.base = original ? (original.base == null ? A.lineUnit(original) - originalAdd : Number(original.base)) : ref ? ref.item.p : 0;
-    row.groups = selectedGroups(ref, row.originalOptions);
+    var menuGroups=ref;
+    if(row.drink&&!ref)menuGroups={item:{g:A.ensureDrinkGroups([])}};
+    row.groups = selectedGroups(menuGroups, row.originalOptions);
     row.startsHot = isHot(row);
     row.originalSelection = selectionKey(row);
     row.groups.forEach(function (group) { group.hadSelection = group.selected.length > 0; });
   }
 
-  function makeRow(original, ref, originalAmbiguous) {
+  function makeRow(original, ref, originalAmbiguous, drink) {
     var row = {
+      drink: !!drink,
       original: original,
       originalRef: ref,
       originalAmbiguous: originalAmbiguous,
@@ -115,7 +118,7 @@
   }
 
   function needsChoice(row, group, hot) {
-    return group.req && (!staysOriginal(row) || group.hadSelection ||
+    return group.req && (row.drink&&['甜度','冰塊'].includes(A.optionGroupKey(group.n)) || !staysOriginal(row) || group.hadSelection ||
       (!hot && row.startsHot && A.optionGroupKey(group.n) === '冰塊')) &&
       group.choices.some(function (choice) { return !isBlocked(group, choice, hot); });
   }
@@ -150,7 +153,7 @@
       var names = entries.filter(function (entry) { return entry.item.n === item.item; });
       var exact = names.filter(function (entry) { return entry.cat === item.cat; });
       var matches = exact.length ? exact : names;
-      return makeRow(item, matches.length === 1 ? matches[0] : null, matches.length > 1);
+      return makeRow(item, matches.length === 1 ? matches[0] : null, matches.length > 1, A.isDrinkShop(group.shop));
     });
     var originalTotal = A.orderTotal(order);
     var paid = context.paid && context.paid[context.orderId];
@@ -257,7 +260,8 @@
           var group = row.groups[gi];
           var ice = A.optionGroupKey(group.n) === '冰塊';
           field.hidden = hot && ice;
-          field.querySelector('[data-aoe-group-kind]').textContent = needsChoice(row, group, hot) ? '必選' : group.req ? '選填' : '可複選';
+          var tag=field.querySelector('[data-aoe-group-kind]'),required=needsChoice(row,group,hot);
+          tag.textContent=required?'必選':group.req?'選填':'可複選';tag.className='pg-tag'+(required?' req':'');
           field.querySelectorAll('[data-aoe-choice]').forEach(function (button, oi) {
             button.disabled = isBlocked(group, group.choices[oi], hot);
             if (button.disabled && !ice) coldExtras = true;
@@ -448,7 +452,7 @@
         if (button.matches('[data-aoe-review]')) return preview(button);
         error.hidden = true;
         if (button.matches('[data-aoe-add]')) {
-          rows.push(makeRow(null, null));
+          rows.push(makeRow(null, null, false, A.isDrinkShop(group.shop)));
           render();
           lines.lastElementChild.querySelector('[data-aoe-picker-toggle]').focus();
           return;

@@ -22,11 +22,10 @@
     return profile.name + (profile.department ? '（' + profile.department + '）' : '');
   }
 
-  // 2026-11-24 不能接這筆訂單的人（收款人、不在參加名單）直接標灰，不用等按「下一步」才被擋
+  // 2026-12-07 收款人也能接單；不在參加名單的會員仍不可接單
   function blockReason(group, oid, uid) {
     if (!group) return '';
     if (!eligible(group, uid)) return '不在參加名單';
-    if (A.collectionReceiver(group, oid) === uid) return '收款人不能接';
     return '';
   }
 
@@ -106,7 +105,6 @@
       throw new Error('這筆訂單已變更，請重新開啟後再試。');
     }
     if (!eligible(group, recipient)) throw new Error('這位會員尚未列入本團參加名單，請先將他加入名單。');
-    if (A.collectionReceiver(group, order.id) === recipient) throw new Error('這位會員是這筆訂單的收款人，請先更換收款人。');
   }
 
   function orderSignature(order) {
@@ -126,7 +124,7 @@
     });
     if (!choices.length) { A.toast('目前沒有其他可選會員。', true); return; }
     if (!choices.some(function (entry) { return !entry[2]; })) {
-      A.toast('目前沒有可以接這筆訂單的會員（收款人與不在參加名單的會員不能接）。', true);
+      A.toast('目前沒有可以接這筆訂單的會員（不在參加名單的會員不能接）。', true);
       return;
     }
     busy = true;
