@@ -225,3 +225,7 @@ body #app :is(.tabsx,.tabs),body #app :is(.home-switch.home-switch-three,.shop-c
 body #app #tx.admin-page-tabs .admin-tab-group>button{padding:4px 14px;font-size:13.5px}
 body #app :is(.tabsx,.tabs)::before,body #app :is(.home-switch.home-switch-three,.shop-categories,.member-order-filters)::before{inset:4px auto 4px 0}
 }
+
+/* 2026-12-07 刪團入口移至管理頁標題列右側，保留原確認流程。 */
+body #app .admin-title-row{position:relative;min-height:44px;padding-right:56px}
+body #app .admin-title-row>.admin-delete-group{position:absolute;right:0;top:0;margin:0;width:44px;height:44px;min-height:44px;color:var(--muted,#707070)}

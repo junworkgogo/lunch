@@ -529,7 +529,7 @@ a{color:#394150}
 <script src="traditional.js?v=20261117lazy"></script>
 <script src="group-access.js?v=20261124five1"></script>
 <link rel="stylesheet" href="datetime-picker.css?v=20261119click1">
-<link rel="stylesheet" href="ui-proportions.css?v=20261204fix2">
+<link rel="stylesheet" href="ui-proportions.css?v=20261207deleteheader">
 <link rel="stylesheet" href="pay-methods.css?v=20261204fix2">
 <link rel="stylesheet" href="order-lines.css?v=20261204fix2">
 <link rel="stylesheet" href="cart-order.css?v=20261207edit">
@@ -2783,13 +2783,14 @@ function pageAdmin(root,gid,q){
   function frame(){
     mode='main';setBuilt=false;
     root.innerHTML='<div class="page"><section><a class="backlink" href="#/">'+I('back',15)+'回首頁</a>'+
-      '<div class="admin-title-row"><h1 class="ph" id="adminGroupTitle">'+esc(group.title)+'</h1><a class="admin-order-textlink" href="#/g/'+esc(gid)+'">前往點餐頁 →</a><div class="admin-status-actions"><span class="admin-countdown" id="adminCountdown"></span><button type="button" class="btn admin-close-button" id="toggleClose"></button></div></div>'+
+      '<div class="admin-title-row"><h1 class="ph" id="adminGroupTitle">'+esc(group.title)+'</h1><a class="admin-order-textlink" href="#/g/'+esc(gid)+'">前往點餐頁 →</a><div class="admin-status-actions"><span class="admin-countdown" id="adminCountdown"></span><button type="button" class="btn admin-close-button" id="toggleClose"></button></div><button type="button" class="group-delete admin-delete-group" id="delG" aria-label="刪除這個團" title="刪除這個團">'+I('trash',20)+'</button></div>'+
       '<ul class="meta"><li>'+I('store')+esc(group.shop.name)+'</li><li>'+I('user')+'<span id="adminGroupOwner">負責人 '+esc(group.owner)+'</span></li></ul></section>'+
       (q.new?'<section id="newShare">'+shareBlock(gid)+'</section>':'')+
       '<div class="admin-navigation"><div class="tabsx admin-page-tabs" id="tx">'+
       '<div class="admin-tab-group" role="tablist" aria-label="團購管理"><button type="button" data-t="pay">收錢</button><button type="button" data-t="sum">叫餐彙整</button><button type="button" data-t="set">設定</button></div></div></div><div id="body"></div></div>';
     if(q.new)wireShare($('#newShare'),gid,group.title,function(){return group;});
     $('#toggleClose').addEventListener('click',bodyClick);
+    $('#delG').addEventListener('click',bodyClick);
     $('#tx').addEventListener('click',function(e){var b=e.target.closest('button[data-t]');if(!b)return;if(window.LunchAdminOrderEditor)window.LunchAdminOrderEditor.close();tab=b.getAttribute('data-t');if(peopleController){peopleController.destroy();peopleController=null;}setBuilt=false;draw();});
     $('#body').addEventListener('click',bodyClick);
     $('#body').addEventListener('submit',adjustmentSubmit);
@@ -3078,7 +3079,7 @@ function pageAdmin(root,gid,q){
       '<p class="err" id="sE" role="alert" hidden></p><div class="actions settings-save"><button type="submit" class="btn primary">儲存設定</button></div></form></div></details>'+
       '<div id="peopleView"></div>'+
       '<details class="card supply-settings-details"><summary>餐點供應</summary><div class="supply-settings-body"><p class="muted">開關開啟表示停售；已送出的訂單不變。</p><div id="solds">'+soldHtml()+'</div></div></details>'+
-      '<section class="settings-danger"><div><h2>刪除這個團</h2><p>刪除後，團購與訂單將無法復原。</p></div><button type="button" class="btn danger" id="delG">刪除這個團</button></section></div>';
+      '</div>';
   }
   function syncSettingInput(input,value){
     if(input.defaultValue===value||input.value!==input.defaultValue)return;
