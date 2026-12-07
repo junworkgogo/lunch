@@ -95,7 +95,7 @@
     box.className = 'tp-box';
     box.setAttribute('aria-labelledby', 'tpTitle');
     box.innerHTML = '<h3 id="tpTitle">加料區<span class="tp-tag">全店共用</span></h3>' +
-      '<p class="tp-sub">飲料店的加料，例如珍珠、椰果。填了以後，每個品項的點餐視窗都會出現「加料」讓大家複選。按「儲存店家」才會存，之後新開的團才會有。</p>' +
+      '<p class="tp-sub">飲料店的加料，例如珍珠、椰果。填了以後，每個品項的點餐視窗都會出現「加料」讓大家複選。按「儲存店家」後，進行中的團會自動同步；已送出的訂單不變。</p>' +
       '<div class="tp-rows" data-tp-rows></div>' +
       '<div class="tp-actions"><button type="button" class="btn sm" data-tp-add>＋ 新增一組價格</button><button type="button" class="btn sm" data-tp-ai>✦ 看圖帶入</button>' +
       '<input type="file" class="tp-file" accept="image/jpeg,image/png,image/webp,image/heic" multiple hidden></div>' +

@@ -88,7 +88,7 @@
           '<p class="drink-options-warning" id="' + id + '-warning" role="status" hidden></p></div>';
       }).join('') + '</div>' +
       '<button type="button" class="btn sm drink-options-example">填入常用糖冰選項</button>' +
-      '<p class="drink-options-note">按「儲存店家」才會存。已開的團需另按「更新菜單」。</p>';
+      '<p class="drink-options-note">按「儲存店家」後，進行中的團會自動同步；已送出的訂單不變。</p>';
     field.before(box);
 
     var fields = groups.map(function (group) {

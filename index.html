@@ -707,7 +707,7 @@ var FbDB=(function(){
   return {
     init:init,
     on:function(p,cb,opt){var dead=false,off=null;init().then(function(db){if(dead)return;var ref=db.ref(p);if(opt&&opt.orderBy)ref=ref.orderByChild(opt.orderBy);if(opt&&opt.startAt!=null)ref=ref.startAt(opt.startAt);if(opt&&opt.limit)ref=ref.limitToLast(opt.limit);var h=ref.on('value',function(s){if(!dead)cb(s.val());},function(e){if(dead)return;if(opt&&opt.onError){opt.onError(e);return;}if(!deletingPath(p))toast('資料讀取失敗，請確認登入狀態後重試。',true);});off=function(){ref.off('value',h);};}).catch(function(e){if(dead)return;if(opt&&opt.onError)opt.onError(e);else toast('資料服務載入失敗，請稍後重試。',true);});return function(){dead=true;if(off)off();};},
-    get:function(p){return init().then(function(db){return db.ref(p).once('value');}).then(function(s){return s.val();});},
+    get:function(p,opt){return init().then(function(db){var ref=db.ref(p);if(opt&&opt.orderBy)ref=ref.orderByChild(opt.orderBy);if(opt&&opt.startAt!=null)ref=ref.startAt(opt.startAt);return ref.once('value');}).then(function(s){return s.val();});},
     transaction:function(p,change){return init().then(function(db){return db.ref(p).transaction(function(current){var next=change(current);if(next===undefined)return;needVal(next,p);return cleanJSON(next);},undefined,false);}).then(function(result){if(!result.committed)throw new Error('名單已由其他人更新，請重新載入後再試。');return result.snapshot.val();});},
     set:function(p,v){try{needVal(v,p);}catch(e){return Promise.reject(e);}return init().then(function(db){return db.ref(p).set(cleanJSON(v));});},
     update:function(p,o){try{Object.keys(o).forEach(function(k){needVal(o[k],p+'/'+k);});}catch(e){return Promise.reject(e);}return init().then(function(db){return db.ref(p || '/').update(cleanJSON(o));});},
@@ -1752,6 +1752,7 @@ function impWire(root,h){ // h={sm,sa,pv,mp,isDefaultMenu}
 // 2026-12-03 健檢 B-12：找出「用這家店、還沒截止、沒刪除」的團；自己能管的（自己開的，管理員全部）可以一起更新菜單
 function findOpenGroupsOfShop(sid){
   var me=userId(),paths=['publicGroupIds'].concat(me?['userGroupIds/'+me,'ownerGroupIds/'+me]:[]),t=now();
+  if(adminUser())return DB.get('groups',{orderBy:'deadline',startAt:t}).then(function(groups){return {mine:Object.keys(groups||{}).map(function(id){return {id:id,group:groups[id]};}).filter(function(x){var g=x.group;return g&&!g.deleted&&g.shopId===sid&&!groupClosed(g);}),others:0};});
   return Promise.all(paths.map(function(p){return DB.get(p).catch(function(){return null;});})).then(function(parts){
     var ids={};
     parts.forEach(function(v){Object.keys(v||{}).forEach(function(k){var row=v[k]||{};if(!(Number(row.deadline)>0)||Number(row.deadline)>t)ids[k]=1;});});
@@ -1765,21 +1766,15 @@ function findOpenGroupsOfShop(sid){
     return {mine:mine,others:others};
   });
 }
-function offerGroupMenuUpdate(sid){
+// 2026-12-07 儲存店家後自動同步所有進行中的團（含管理員可管理的私人團）。
+function syncOpenGroupMenus(sid){
   return findOpenGroupsOfShop(sid).then(function(r){
-    var n=r.mine.length;
-    if(!n&&!r.others)return;
-    if(!n){toast('有 '+r.others+' 個進行中的團用這家店，但不是你開的，請開團的人到團管理頁按「更新成最新菜單」');return;}
-    var skipNote=r.others?'另外有 '+r.others+' 個不是你開的團，這次會略過，請開團的人自己更新。':'';
-    return ask({title:'有 '+n+' 個進行中的團用這家店，要一起更新菜單嗎？',body:'已點的訂單不會被改。'+skipNote,okText:'一起更新',cancelText:'先不要'}).then(function(ok){
-      if(!ok)return;
-      var done=0,same=0,failed=0;
-      // 逐團沿用「更新最新菜單」同一個函式（quiet＝不再逐團詢問）
-      return r.mine.reduce(function(chain,x){
-        return chain.then(function(){return syncGroupMenu(x.id,x.group,function(){return true;},false,{quiet:true}).then(function(u){if(u)done++;else same++;},function(){failed++;});});
-      },Promise.resolve()).then(function(){
-        toast('已更新 '+done+' 個團的菜單'+(same?'，'+same+' 個本來就是最新的':'')+(failed?'，'+failed+' 個沒更新成功，請到那個團的管理頁再試一次':''),!!failed&&!done);
-      });
+    var done=0,same=0,failed=r.others;
+    return r.mine.reduce(function(chain,x){
+      return chain.then(function(){return syncGroupMenu(x.id,x.group,function(){return true;},false,{quiet:true}).then(function(u){if(u)done++;else same++;},function(){failed++;});});
+    },Promise.resolve()).then(function(){
+      toast('店家已儲存'+(done?'，已自動同步 '+done+' 個進行中的團':'')+(failed?'；'+failed+' 個團未同步成功，請再儲存店家重試':''),!!failed);
+      return {updated:done,unchanged:same,failed:failed};
     });
   });
 }
@@ -1919,11 +1914,9 @@ function pageShopEdit(root,id){
       Promise.resolve().then(function(){
         return isNew?DB.set('shops/'+sid,Object.assign({createdAt:stamp},f)):DB.update('shops/'+sid,f);
       }).then(function(){
-        if(!shopForm.isConnected)return;
-        leaving=true;toast('店家已儲存');
-        // 2026-12-03 健檢 B-12：菜單有改，而且有進行中的團用這家店 → 問要不要一起更新
-        var follow=(!isNew&&f.menuText!==undefined)?offerGroupMenuUpdate(sid).catch(function(){}):Promise.resolve();
-        return follow.then(function(){location.hash='#/shops';});
+        leaving=true;
+        var follow=!isNew?syncOpenGroupMenus(sid).catch(function(){toast('店家已儲存，但團購菜單尚未同步，請再儲存店家重試',true);}):Promise.resolve(toast('店家已儲存'));
+        return follow.then(function(){if(shopForm.isConnected)location.hash='#/shops';});
       }).catch(fail).finally(function(){shopSaving=false;shopSave.disabled=false;contactEditor.setSaving(false);});
     });
     var del=root.querySelector('#del');
@@ -2101,7 +2094,7 @@ function syncGroupMenu(gid,baseline,active,hasCart,opts){
     var next=parseMenu(shop.menuText);
     if(!next.count)throw new Error('店家菜單是空的，沒有更新');
     if(next.errors.length)throw new Error('店家菜單有格式錯誤，請先修正再更新');
-    if(menuSig(next.cats)===signature){if(!opts.quiet)toast('這團已經是店家最新的菜單');return false;}
+    if(menuSig(next.cats)===signature&&shopCategory(shop)===shopCategory(baseline.shop||{})&&JSON.stringify(window.LunchShopContact.cuisinesOf(shop))===JSON.stringify(window.LunchShopContact.cuisinesOf(baseline.shop||{}))){if(!opts.quiet)toast('這團已經是店家最新的菜單');return false;}
     var confirmed=opts.quiet?Promise.resolve(true):ask({title:'更新最新菜單？',body:'新菜單共 '+next.count+' 項。已送出的訂單與金額不變，停售設定會依品名保留。'+(hasCart?'目前尚未送出的購物車會清空。':''),okText:'更新菜單',cancelText:'先不要'});
     return confirmed.then(function(ok){
       if(!ok||!active())return false;
@@ -2110,12 +2103,16 @@ function syncGroupMenu(gid,baseline,active,hasCart,opts){
         var latestShop=v[0],latestGroup=v[1];
         if(!latestShop||latestShop.deleted||latestShop.menuText!==shop.menuText)throw new Error('店家菜單剛剛又更新了，請重新確認後再試');
         if(!latestGroup||latestGroup.deleted||latestGroup.shopId!==shopId||(!adminUser()&&latestGroup.ownerUserId!==userId()))throw new Error('團購或管理權限已變更，請重新整理');
+        if(groupClosed(latestGroup))return false;
         if(menuSig(latestGroup.shop&&latestGroup.shop.menu)!==signature)throw new Error('團購菜單已由其他人更新，請重新整理後再確認');
         var so=remapSoldOut(latestGroup,next.cats),patch={};
         patch['groups/'+gid+'/shop/menu']=next.cats;
+        patch['groups/'+gid+'/shop/category']=shopCategory(latestShop);
+        patch['groups/'+gid+'/shop/cuisine']=window.LunchShopContact.cuisinesOf(latestShop)[0];
+        patch['groups/'+gid+'/shop/cuisines']=window.LunchShopContact.cuisinesOf(latestShop);
         if(Object.keys(so).length||latestGroup.soldOut)patch['groups/'+gid+'/soldOut']=Object.keys(so).length?so:false;
         if(Number(latestShop.menuUpdatedAt)>0)patch['groups/'+gid+'/shop/menuUpdatedAt']=Number(latestShop.menuUpdatedAt);
-        return DB.update('',patch).then(function(){return DB.get('groups/'+gid);}).then(function(saved){if(!active())return false;if(!saved||saved.deleted)throw new Error('團購已不存在，請重新整理');return saved;});
+        return DB.update('',patch).then(function(){return true;});
       });
     });
   });
@@ -2139,9 +2136,9 @@ function pageGroup(root,gid){
   }
   function unitOf(l){return l.base+l.options.reduce(function(s,x){return s+x.add;},0);}
   function addLine(l){var k=lineKey(l);for(var i=0;i<cart.length;i++){if(lineKey(cart[i])===k){cart[i].qty=Math.min(99,cart[i].qty+l.qty);return;}}cart.push(l);}
-  var builtSig='',menuStale=false,menuBusy=false;
+  var builtSig='',builtDrink=false,menuStale=false,menuBusy=false;
   function build(){
-    built=true;cartLoaded=false;menu=menuOf(group.shop);itemIdx={};cart=[];builtSig=menuSig(group.shop&&group.shop.menu);menuStale=false;
+    built=true;cartLoaded=false;menu=menuOf(group.shop);itemIdx={};cart=[];builtSig=menuSig(group.shop&&group.shop.menu);builtDrink=isDrinkShop(group.shop);menuStale=false;
     var s=group.shop,html='',tabs='',C=window.LunchShopContact,shopPhone=C.phoneHtml(s.phone,esc,false);
     menu.forEach(function(cat,ci){
       tabs+='<button type="button" class="tab" data-t="'+ci+'">'+esc(menuCategoryLabel(cat.c))+'</button>';
@@ -2159,7 +2156,7 @@ function pageGroup(root,gid){
     '<section class="mine" id="mine" hidden><button type="button" class="mine-toggle" id="mineToggle" aria-expanded="false" aria-controls="mineL"></button><h2>你已送出的訂單</h2><div class="olist" id="mineL"></div></section>'+
     '<div class="side"><section class="shop"><h2>店家資訊</h2><p class="sname">'+I(C.cuisineOf(s.cuisine).icon,18)+esc(s.name)+'</p><ul class="info">'+(s.hours?'<li>'+I('clock')+'<span>營業時間 '+esc(s.hours)+'</span></li>':'')+(s.address?'<li>'+I('pin')+'<span>'+esc(s.address)+'</span></li>':'')+(shopPhone?'<li>'+I('phone')+shopPhone+'</li>':'')+'</ul>'+shopDeliveryHtml(s)+C.contactHtml(s,esc,{hideMap:true})+mapHtml(s.address,s.mapsUrl)+'</section>'+
     '<section class="cart" id="cart" aria-label="購物車"><div class="cart-body"><div class="cart-pad"><h2>你的訂單</h2><div class="editing" id="editing" hidden><span>正在修改「<b id="editWho"></b>」的<span id="editNth"></span>訂單</span><button type="button" class="btn sm" id="editCancel">不改了</button></div><div class="closedmsg" id="closedMsg" hidden>這個團已截止，不能再點餐或修改。</div><ul class="lines" id="lines"></ul><div class="sum"><span>已點 <b id="n">0</b> 份　合計</span><b id="total">$0</b></div><div class="field"><label for="uname">你的名字</label><input id="uname" type="text" autocomplete="off" maxlength="20" placeholder="請輸入名字" aria-describedby="nameErr"><p class="err" id="nameErr" role="alert" hidden>請輸入你的名字</p></div><p class="err" id="cartErr" role="alert" hidden style="margin-bottom:10px">還沒有點任何餐點</p><button type="button" class="submit" id="submit">送出訂單</button></div></div><div class="cart-barrow"><button type="button" class="cart-bar" id="bar" aria-expanded="false" aria-controls="cart"><span>已點 <b id="nBar">0</b> 份</span><span>合計 <b id="totBar">$0</b></span>'+I('chev',20).replace('<svg ','<svg class="chev" ')+'</button><button type="button" class="barsubmit" id="barSubmit" hidden>送出訂單</button></div></section></div>'+
-    '<section class="menu"><div class="menu-heading"><h2>菜單</h2><button type="button" class="btn sm" id="syncMenu"'+(canManageGroup()?'':' hidden')+'>更新最新菜單</button></div><nav class="tabs" id="tabs" aria-label="菜單分類">'+tabs+'</nav><div id="menu">'+html+'</div></section>'+
+    '<section class="menu"><div class="menu-heading"><h2>菜單</h2></div><nav class="tabs" id="tabs" aria-label="菜單分類">'+tabs+'</nav><div id="menu">'+html+'</div></section>'+
     '<section class="all" id="all"><div class="all-top"><h2 class="all-head" id="allTitle">大家點了什麼（<span id="allN">0</span> 人）</h2><button type="button" class="all-close" data-all-close aria-label="關閉">×</button></div><div class="olist" id="allL"></div></section></div>';
     $('#uname').value=currentUser?currentUser.name||currentUser.displayName||'':LS.get(K.name,'');if(currentUser){if(window.LunchTraditional)$('#uname').value=window.LunchTraditional($('#uname').value);$('#uname').readOnly=true;$('#uname').closest('.field').hidden=true;}
     wire();
@@ -2351,18 +2348,6 @@ function pageGroup(root,gid){
     return !!(group&&currentUser&&(currentUser.authenticated||(!FIREBASE_CONFIG&&currentUser.demo))&&(adminUser()||(group.ownerUserId&&userId()===group.ownerUserId)));
   }
   // 2026-11-18 付款按鈕：自己不是負責人、訂單沒取消、金額大於 0 才出現。
-  function syncMenuButton(){var b=$('#syncMenu');if(b){b.hidden=!canManageGroup();b.disabled=menuBusy;b.textContent=menuBusy?'更新中…':'更新最新菜單';}}
-  function syncMenu(){
-    if(menuBusy||submitting||!mounted()||!canManageGroup())return;
-    menuBusy=true;refresh();
-    syncGroupMenu(gid,group,function(){return mounted()&&canManageGroup();},cart.length>0||!!editingId||!!stash).then(function(updated){
-      if(!updated||!mounted())return;
-      group=updated;setEditing(null);stash=null;retryOrderId=null;
-      if(closePicker)closePicker();
-      if(scrollOff){scrollOff();scrollOff=null;}
-      build();refresh();toast('菜單已更新');
-    }).catch(fail).finally(function(){menuBusy=false;if(mounted()){if(menuSig(group.shop&&group.shop.menu)!==builtSig)menuStale=true;refresh();}});
-  }
   function canPay(o){var receiver=o&&collectionReceiver(group,o.id),bill=o&&settlement(orders,group).orders[o.id];return !!(o&&!o.cancelled&&receiver&&receiver!==userId()&&bill&&bill.due>0&&window.LunchPay);}
   function minePaidStatus(o){
     var bill=settlement(orders,group).orders[o.id],p=minePaid[o.id];
@@ -2413,7 +2398,6 @@ function pageGroup(root,gid){
     // 2026-11-23 團主換了菜單：這頁還是舊菜單，提示重新整理（送出也會擋）
     if(menuStale){$('#gCard').insertAdjacentHTML('beforeend','<div class="menu-stale"><span>店家菜單剛更新了，重新整理後就會看到新菜單'+(cart.length?'，購物車要重新點':'')+'</span><button type="button" class="btn sm primary" data-menu-reload>重新整理</button></div>');$('#gCard [data-menu-reload]').addEventListener('click',function(){location.reload();});}
     tickText();
-    syncMenuButton();
     var dis=menuBusy||closed||!mayJoinGroup(group);
     Array.prototype.forEach.call(root.querySelectorAll('#uname,#submit'),function(el){el.disabled=dis||submitting;});
     paintMenu();update();
@@ -2587,7 +2571,6 @@ function pageGroup(root,gid){
 
   function wire(){
     menuEl=$('#menu');linesEl=$('#lines');
-    $('#syncMenu').addEventListener('click',syncMenu);
     var tabsEl=$('#tabs'),cartEl=$('#cart'),bar=$('#bar'),uname=$('#uname');
     menuEl.addEventListener('click',function(e){
       if(menuBusy)return;
@@ -2688,7 +2671,7 @@ function pageGroup(root,gid){
       }else{values.createdAt=stamp;patch['orders/'+gid+'/'+oid]=values;}
       if(orderUid)patch['userOrders/'+orderUid+'/'+gid+'/'+oid]={cancelled:false};
       var nextOrders=Object.assign({},orders);nextOrders[oid]=Object.assign({},orders[oid]||{},values);
-      p=financeChangePatch(gid,group,orders,nextOrders,patch,false).then(function(patch){if(!patch||!mounted())return false;if(groupClosed(group))throw new Error('這個團已截止，不能送出');return DB.get('groups/'+gid).then(function(latest){if(!latest||latest.deleted||groupClosed(latest))throw new Error('團購已截止或無法訂餐');if(!mayJoinGroup(latest))throw new Error('你尚未列入本團參加名單');if(menuSig(latest.shop&&latest.shop.menu)!==builtSig){menuStale=true;throw new Error('店家菜單剛更新了，請重新整理後再送出');}if(cart.some(function(l){return itemIdx[l.ik]&&isSoldOut(latest,menu,l.ik);}))throw new Error('餐點剛被標為停售，請重新確認');return DB.update('',patch).then(function(){return true;});});});
+      p=financeChangePatch(gid,group,orders,nextOrders,patch,false).then(function(patch){if(!patch||!mounted())return false;if(groupClosed(group))throw new Error('這個團已截止，不能送出');return DB.get('groups/'+gid).then(function(latest){if(!latest||latest.deleted||groupClosed(latest))throw new Error('團購已截止或無法訂餐');if(!mayJoinGroup(latest))throw new Error('你尚未列入本團參加名單');if(menuSig(latest.shop&&latest.shop.menu)!==builtSig||isDrinkShop(latest.shop)!==builtDrink){menuStale=true;throw new Error('店家菜單剛更新了，請重新整理後再送出');}if(cart.some(function(l){return itemIdx[l.ik]&&isSoldOut(latest,menu,l.ik);}))throw new Error('餐點剛被標為停售，請重新確認');return DB.update('',patch).then(function(){return true;});});});
       p.then(function(saved){
         if(!saved)return;
         addMyOrder(gid,oid);retryOrderId=null;
@@ -2756,7 +2739,10 @@ function pageGroup(root,gid){
     if(!pageAlive||!got)return;
     if(!mayViewGroup(group)){revokeAccess();return;}
     if(!built)build();
-    else if(!menuBusy&&!menuStale&&menuSig(group.shop&&group.shop.menu)!==builtSig){menuStale=true;toast('店家菜單剛更新了，請重新整理頁面');}
+    else if(!menuBusy&&!menuStale&&(menuSig(group.shop&&group.shop.menu)!==builtSig||isDrinkShop(group.shop)!==builtDrink)){
+      if(!cart.length&&!editingId&&!stash&&!submitting&&!closePicker){if(scrollOff){scrollOff();scrollOff=null;}build();toast('菜單已自動更新');}
+      else{menuStale=true;toast('店家菜單剛更新了，請重新整理頁面');}
+    }
     refresh();
   }
   var groupOff=DB.on('groups/'+gid,function(v){
@@ -2784,7 +2770,7 @@ function wireShare(scope,gid,title,getGroup){
   if(sb)sb.addEventListener('click',function(){navigator.share({title:title,url:url}).catch(function(){});});
 }
 function pageAdmin(root,gid,q){
-  var group=null,orders={},paid={},got=false,tab=q.tab==='people'||q.tab==='set'?'set':'pay',mode=null,setBuilt=false,pageAlive=true,peopleController=null,receivers={},receiverReady=false,ordersReady=false,receiverSaving=false,bulkBusy=false,payWasClosed=null,openRoster=false,closeBusy=false,menuSyncBusy=false;
+  var group=null,orders={},paid={},got=false,tab=q.tab==='people'||q.tab==='set'?'set':'pay',mode=null,setBuilt=false,pageAlive=true,peopleController=null,receivers={},receiverReady=false,ordersReady=false,receiverSaving=false,bulkBusy=false,payWasClosed=null,openRoster=false,closeBusy=false;
   root.innerHTML='<div class="page"><p class="muted">載入中…</p></div>';
   var $=function(s){return root.querySelector(s);};
   function adminMounted(){return pageAlive&&group&&!group.deleted&&root.isConnected!==false;}
@@ -3091,7 +3077,6 @@ function pageAdmin(root,gid,q){
       '<div class="fld settings-shipping"><label for="sfs">免運門檻（元，選填）</label><input id="sfs" inputmode="numeric" maxlength="7" value="'+esc(group.freeShippingThreshold||'')+'" placeholder="留白或 0 不設定"></div>'+
       '<p class="err" id="sE" role="alert" hidden></p><div class="actions settings-save"><button type="submit" class="btn primary">儲存設定</button></div></form></div></details>'+
       '<div id="peopleView"></div>'+
-      '<section class="card group-menu-sync"><div><h2>菜單</h2><p class="muted">店家改了價格或品項後，按這裡把這個團換成最新菜單。已點的訂單不會被改。</p></div><button type="button" class="btn sm" id="syncGroupMenuBtn">更新成最新菜單</button></section>'+
       '<details class="card supply-settings-details"><summary>餐點供應</summary><div class="supply-settings-body"><p class="muted">開關開啟表示停售；已送出的訂單不變。</p><div id="solds">'+soldHtml()+'</div></div></details>'+
       '<section class="settings-danger"><div><h2>刪除這個團</h2><p>刪除後，團購與訂單將無法復原。</p></div><button type="button" class="btn danger" id="delG">刪除這個團</button></section></div>';
   }
@@ -3225,15 +3210,6 @@ function pageAdmin(root,gid,q){
       }else{if(closeBusy)return;closeBusy=true;updateCloseButton();ask({title:'要提前結束這個團購嗎？',okText:'提前結束',cancelText:'先不要'}).then(function(ok){if(ok&&adminMounted()&&allowed()&&!groupClosed(group))return DB.updateGroupAccess(gid,group,{closed:true}).then(function(){toast('已提前截止');});}).catch(fail).finally(function(){closeBusy=false;if(adminMounted())updateCloseButton();});}
       return;
     }
-    if(e.target.closest('#syncGroupMenuBtn')){
-      // 2026-12-03 健檢 B-12：團管理頁也能更新成店家最新菜單（同一個 syncGroupMenu，不另寫一份）
-      var sb=$('#syncGroupMenuBtn');
-      if(menuSyncBusy||!adminMounted()||!allowed())return;
-      if(groupClosed(group)){toast('這個團已經截止，不用更新菜單');return;}
-      menuSyncBusy=true;sb.disabled=true;sb.textContent='更新中…';
-      syncGroupMenu(gid,group,function(){return adminMounted()&&allowed();},false).then(function(updated){if(updated)toast('菜單已更新');}).catch(fail).finally(function(){menuSyncBusy=false;var b2=$('#syncGroupMenuBtn');if(b2){b2.disabled=false;b2.textContent='更新成最新菜單';}});
-      return;
-    }
     if(e.target.closest('#delG')){
       ask({title:'刪除這個團？',body:'「'+group.title+'」和這團的所有訂單、收錢紀錄會一起刪掉，刪除後無法復原。',okText:'刪除',danger:true}).then(function(ok){
         if(ok&&adminMounted())deleteGroupData(gid).then(function(){toast('團已刪除');location.hash='#/';}).catch(fail);});
@@ -3339,8 +3315,8 @@ if(!window.LUNCH_DEFER_BOOT&&parseHash().parts[0]!=='my-groups')route();
 <script src="datetime-picker.js?v=20261119click1"></script>
 <script src="hours-editor.js?v=20261119refined3"></script>
 <script src="hours-vision.js?v=20261204fix2"></script>
-<script src="toppings.js?v=20261204fix2"></script>
-<script src="drink-options.js?v=20261204fix2"></script>
+<script src="toppings.js?v=20261207menusync"></script>
+<script src="drink-options.js?v=20261207menusync"></script>
 <script src="happy-rain.js?v=20261119faces1"></script>
 <script src="interface.js?v=20261204fix2"></script>
 <script src="participants.js?v=20261126settings2"></script>
