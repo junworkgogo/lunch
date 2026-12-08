@@ -330,3 +330,5 @@ a.btn.primary[href="#/new"] .hop-c{animation:hopLoop 3.2s ease-in-out infinite;a
 .menu .cat .cnote{margin:-4px 2px 10px;font-size:11px;font-weight:400;line-height:1.5;color:#616161;overflow-wrap:anywhere}
 .pk-h .pk-desc{margin:2px 0 0;font-size:13px;font-weight:400;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
 @media(max-width:600px){.menu .item .inote,.menu .cat .cnote{font-size:10px}.pk-h .pk-desc{font-size:12px}}
+/* 2026-12-08 菜單說明的辣椒 icon（取代 🌶 emoji）：實心橘 #cf4900（使用者看比較圖 C 的顏色選的；站上的 --accent 實際算出來是 #a45b21，所以寫死色碼），大小跟著說明文字字級；白底 4.56:1 */
+svg.chili-ico{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.25em;margin:0 -.5px;flex:none;color:#cf4900}

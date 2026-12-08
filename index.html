@@ -512,7 +512,7 @@ a{color:#394150}
 <link rel="stylesheet" href="theme.css?v=20261117smile">
 <link rel="stylesheet" href="menu-vision.css?v=20261117a">
 <link rel="stylesheet" href="pos.css?v=20261207required">
-<link rel="stylesheet" href="glass.css?v=20261125note">
+<link rel="stylesheet" href="glass.css?v=20261208chili">
 <link rel="stylesheet" href="hours-editor.css?v=20261123hours1">
 <link rel="stylesheet" href="toppings.css?v=20261123tp1">
 <link rel="stylesheet" href="drink-options.css?v=20261124five1">
@@ -550,6 +550,9 @@ const FIREBASE_CONFIG = window.LUNCH_FIREBASE_CONFIG || {
 
 /* ---------- 小工具 ---------- */
 function esc(s,literal){return String(literal!==true&&window.LunchTraditional?window.LunchTraditional(s):(s==null?'':s)).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+// 2026-12-08 菜單說明裡的辣椒 emoji（🌶）在畫面上一律換成實心品牌橘 icon（使用者選的）；只換顯示，菜單文字資料不動。卡片、分類說明、點餐視窗、店家菜單預覽共用這一個
+var CHILI_ICO='<svg class="chili-ico" viewBox="2.8 3 18 18" width="1em" height="1em" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="辣椒"><path d="M13.5 9.5C12 13.5 9 16.5 4 17c1.5 2.8 5 3.8 8.4 2.6 4.3-1.5 6.8-5.3 6.8-9.1-1.7-2.3-4.1-2.3-5.7-1z"/><path fill="none" d="M16.2 8.8c0-1.9.9-3.6 2.6-4.6"/></svg>';
+function noteHtml(t){return esc(t).replace(/\uD83C\uDF36\uFE0F?/g,CHILI_ICO);}
 function ico(d,s){return '<svg viewBox="0 0 24 24" width="'+(s||18)+'" height="'+(s||18)+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+d+'</svg>';}
 var P={
  logo:'<path d="M4 11h16a8 8 0 0 1-16 0z"/><path d="M9 7c0-1.5 1.5-1.5 1.5-3M14 7c0-1.5 1.5-1.5 1.5-3"/>',
@@ -1867,7 +1870,7 @@ function pageShopEdit(root,id){
       root.querySelector('#smE').innerHTML=r.errors.map(function(e){return '<li><b>第 '+e.line+' 行有問題：'+esc(e.msg)+'</b>'+esc(e.text)+'</li>';}).join('');
       // 全店共用的選項（加料區）在預覽最上面列一次，各品項底下不再重複
       var sharedG=r.shared||[],ownG=function(it){return arr(it.g).filter(function(g){return sharedG.indexOf(g)<0;});};
-      root.querySelector('#pv').innerHTML=r.count?'<p class="muted">共 '+r.cats.length+' 個分類、'+r.count+' 個品項</p>'+(sharedG.length?'<p class="gl pv-shared">全店共用・'+sharedG.map(groupLine).join('<br>')+'</p>':'')+r.cats.map(function(c){return '<h3>'+esc(c.c)+'（'+c.items.length+'）</h3>'+(c.d?'<p class="gl">說明：'+esc(c.d)+'</p>':'')+(c.h?'<p class="gl">備註提示：'+esc(c.h)+'</p>':'')+'<ul>'+c.items.map(function(it){var og=ownG(it);return '<li><span>'+esc(it.n)+(it.so?'<span class="stp">停售</span>':'')+'</span><b>'+money(it.p)+'</b>'+(it.d?'<span class="gl">說明：'+esc(it.d)+'</span>':'')+(it.h?'<span class="gl">備註提示：'+esc(it.h)+'</span>':'')+(og.length?'<span class="gl">'+og.map(groupLine).join('<br>')+'</span>':'')+'</li>';}).join('')+'</ul>';}).join(''):'<p class="muted">還沒有品項</p>';
+      root.querySelector('#pv').innerHTML=r.count?'<p class="muted">共 '+r.cats.length+' 個分類、'+r.count+' 個品項</p>'+(sharedG.length?'<p class="gl pv-shared">全店共用・'+sharedG.map(groupLine).join('<br>')+'</p>':'')+r.cats.map(function(c){return '<h3>'+esc(c.c)+'（'+c.items.length+'）</h3>'+(c.d?'<p class="gl">說明：'+noteHtml(c.d)+'</p>':'')+(c.h?'<p class="gl">備註提示：'+esc(c.h)+'</p>':'')+'<ul>'+c.items.map(function(it){var og=ownG(it);return '<li><span>'+esc(it.n)+(it.so?'<span class="stp">停售</span>':'')+'</span><b>'+money(it.p)+'</b>'+(it.d?'<span class="gl">說明：'+noteHtml(it.d)+'</span>':'')+(it.h?'<span class="gl">備註提示：'+esc(it.h)+'</span>':'')+(og.length?'<span class="gl">'+og.map(groupLine).join('<br>')+'</span>':'')+'</li>';}).join('')+'</ul>';}).join(''):'<p class="muted">還沒有品項</p>';
       return r;
     }
     pv();sm.addEventListener('input',pv);
@@ -2188,10 +2191,10 @@ function pageGroup(root,gid){
     var s=group.shop,html='',tabs='',C=window.LunchShopContact,shopPhone=C.phoneHtml(s.phone,esc,false);
     menu.forEach(function(cat,ci){
       tabs+='<button type="button" class="tab" data-t="'+ci+'">'+esc(menuCategoryLabel(cat.c))+'</button>';
-      html+='<section class="cat" id="cat-'+ci+'"><h2>'+esc(menuCategoryLabel(cat.c))+'<small>'+cat.items.length+' 項</small></h2>'+(cat.d?'<p class="cnote">'+esc(cat.d)+'</p>':'')+'<div class="items">';
+      html+='<section class="cat" id="cat-'+ci+'"><h2>'+esc(menuCategoryLabel(cat.c))+'<small>'+cat.items.length+' 項</small></h2>'+(cat.d?'<p class="cnote">'+noteHtml(cat.d)+'</p>':'')+'<div class="items">';
       cat.items.forEach(function(it,ii){
         var ik=ci+'-'+ii;itemIdx[ik]={ci:ci,cat:cat.c,it:it};
-        html+='<div class="item" data-ik="'+ik+'"><div class="row"><button type="button" class="itemhit" data-open="'+ik+'"><span class="iname">'+esc(it.n)+'</span><span class="item-count" hidden></span><span class="badge off soldtag">停售</span>'+(specialNote(it)?'<span class="gnames">'+esc(specialNote(it))+'</span>':'')+(it.d?'<span class="inote">'+esc(it.d)+'</span>':'')+'</button><span class="price">$'+it.p+'</span><button type="button" class="q-btn plus" data-add="'+ik+'" aria-label="加入 '+esc(it.n)+'">'+I('plus')+'</button></div></div>';
+        html+='<div class="item" data-ik="'+ik+'"><div class="row"><button type="button" class="itemhit" data-open="'+ik+'"><span class="iname">'+esc(it.n)+'</span><span class="item-count" hidden></span><span class="badge off soldtag">停售</span>'+(specialNote(it)?'<span class="gnames">'+esc(specialNote(it))+'</span>':'')+(it.d?'<span class="inote">'+noteHtml(it.d)+'</span>':'')+'</button><span class="price">$'+it.p+'</span><button type="button" class="q-btn plus" data-add="'+ik+'" aria-label="加入 '+esc(it.n)+'">'+I('plus')+'</button></div></div>';
       });
       html+='</div></section>';
     });
@@ -2523,7 +2526,7 @@ function pageGroup(root,gid){
       return options;
     }
     var ov=document.createElement('div');ov.className='pk-ov';
-    var noteCat=ref&&menu[ref.ci],hintText=[it&&it.h,noteCat&&noteCat.h].filter(Boolean).join('；'),descHtml=(it&&it.d?'<p class="pk-desc">'+esc(it.d)+'</p>':'')+(noteCat&&noteCat.d?'<p class="pk-desc">'+esc(noteCat.d)+'</p>':'');
+    var noteCat=ref&&menu[ref.ci],hintText=[it&&it.h,noteCat&&noteCat.h].filter(Boolean).join('；'),descHtml=(it&&it.d?'<p class="pk-desc">'+noteHtml(it.d)+'</p>':'')+(noteCat&&noteCat.d?'<p class="pk-desc">'+noteHtml(noteCat.d)+'</p>':'');
     function chip(o,gi,oi,plain){return '<button type="button" class="chip" data-gi="'+gi+'" data-oi="'+oi+'" aria-pressed="false"'+(plain?' aria-label="'+esc(o.n)+' 加 $'+o.add+'"':'')+'>'+esc(o.n)+(o.add&&!plain?'<span class="ad"> +$'+o.add+'</span>':'')+'</button>';}
     var gh=groups.map(function(g,gi){
       // 2026-11-23 加料這類「可複選、每項都要加錢」的群組，照價錢分列（左邊 +$10、右邊品名），像店家菜單上的加料區
