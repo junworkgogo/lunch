@@ -152,7 +152,8 @@ body #app .settings-fields>.settings-title{grid-column:span 3}
 body #app .settings-fields>.settings-shipping{grid-column:span 2}
 body #app .settings-fields>.settings-save,body #app .settings-fields>#sE{grid-column:1/-1;margin:0;padding:0}
 body #app .settings-fields label{font-size:12px;font-weight:500}
-body #app .settings-fields input{min-height:38px;padding:7px 10px;font-size:14px}
+body #app .settings-fields input,body #app .settings-fields select{min-height:38px;padding:7px 10px;font-size:14px}
+body #app .settings-fields select{height:calc(1.75em + 16px)}
 body #app .admin-settings .roster-edit{margin-top:0}
 body #app .admin-settings .roster-settings-body>p{font-size:12px;line-height:1.6;margin:0 0 12px}
 body #app .admin-settings .audience-picker{padding:12px;border-radius:10px}
@@ -180,7 +181,7 @@ body #app .shop-contact-qr-editor input[type=file]::-webkit-file-upload-button{b
 @media(max-width:768px){
   body #app .settings-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   body #app .settings-fields>.settings-title,body #app .settings-fields>.settings-owner{grid-column:1/-1}
-  body #app .settings-fields input{font-size:16px}
+  body #app .settings-fields input,body #app .settings-fields select{font-size:16px}
   body #app .admin-settings>.share{align-items:flex-start;flex-direction:column;gap:8px}
   body #app .admin-settings>.share .share-row{width:100%}
   body #app .admin-settings #solds{grid-template-columns:minmax(0,1fr);max-height:50vh}

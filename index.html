@@ -529,7 +529,7 @@ a{color:#394150}
 <script src="traditional.js?v=20261117lazy"></script>
 <script src="group-access.js?v=20261124five1"></script>
 <link rel="stylesheet" href="datetime-picker.css?v=20261119click1">
-<link rel="stylesheet" href="ui-proportions.css?v=20261207deleteheader">
+<link rel="stylesheet" href="ui-proportions.css?v=20261208owner">
 <link rel="stylesheet" href="pay-methods.css?v=20261204fix2">
 <link rel="stylesheet" href="order-lines.css?v=20261204fix2">
 <link rel="stylesheet" href="cart-order.css?v=20261207edit">
@@ -1935,6 +1935,43 @@ function pageShopEdit(root,id){
 }
 
 /* ---------- 開團 ---------- */
+// 2026-12-08 負責人下拉（開新團、團管理設定共用同一份，不要再各寫一份）：自己排第一個，其他會員依部門分組（optgroup），最後是「其他」（選了才出現輸入框）
+// base＝這個團目前的負責人（開新團傳 null＝預設自己）；dirty＝使用者動過，名單或別人改了負責人時不蓋掉他的選擇
+var OWNER_OTHER='__other__';
+function ownerPicker(sel,inp,base,onSync){
+  var all=[],dirty=false,dir={};
+  function groups(){
+    var me=currentUser&&typeof currentUser.name==='string'?currentUser.name.trim().slice(0,20):'',seen={},depts={};
+    if(me)seen['\u0000'+me]=1;
+    Object.keys(dir||{}).map(function(k){return dir[k];}).filter(function(p){return p&&typeof p.name==='string'&&p.name.trim();}).forEach(function(p){
+      var n=p.name.trim().slice(0,20),d=String(p.department||'').trim()||'未填部門';
+      if(n===me||seen[d+'\u0000'+n])return;seen[d+'\u0000'+n]=1;(depts[d]=depts[d]||[]).push(n);
+    });
+    return {me:me,depts:Object.keys(depts).sort(function(a,b){return a.localeCompare(b,'zh-Hant');}).map(function(d){return {d:d,names:depts[d].sort(function(a,b){return a.localeCompare(b,'zh-Hant');})};})};
+  }
+  function sync(){var other=sel.value===OWNER_OTHER;inp.style.display=other?'':'none';if(onSync)onSync(other);}
+  function select(name){if(all.indexOf(name)>=0){sel.value=name;inp.value='';}else{sel.value=OWNER_OTHER;inp.value=name;}}
+  function fill(d){
+    if(d)dir=d;
+    var keep=sel.value,g=groups();all=[];
+    function opt(n){all.push(n);return '<option value="'+esc(n,true)+'">'+esc(n)+'</option>';}
+    sel.innerHTML=(g.me?opt(g.me):'')+g.depts.map(function(x){return '<optgroup label="'+esc(x.d,true)+'">'+x.names.map(opt).join('')+'</optgroup>';}).join('')+'<option value="'+OWNER_OTHER+'">其他</option>';
+    if(!dirty&&base!=null)select(base);
+    else sel.value=keep&&(keep===OWNER_OTHER||all.indexOf(keep)>=0)?keep:(all[0]||OWNER_OTHER);
+    sync();
+  }
+  sel.addEventListener('change',function(){dirty=true;sync();if(sel.value===OWNER_OTHER)inp.focus();});
+  inp.addEventListener('input',function(){dirty=true;});
+  fill({});
+  return {
+    value:function(){return (sel.value===OWNER_OTHER?inp.value:sel.value).trim();},
+    fill:fill,
+    // 別人改了負責人：這裡沒動過才跟著換
+    setBase:function(name){if(name===base)return;base=name;if(!dirty){select(name);sync();}},
+    // 存好了：以存進去的名字為準，之後的遠端更新照常帶入
+    saved:function(name){base=name;dirty=false;select(name);sync();}
+  };
+}
 function pageNew(root,q){
   var shops={},titleTouched=false,built=false,audiencePicker=null,syncShopOptions=null,alive=true,busy=false,C=window.LunchShopContact;
   root.innerHTML='<div class="page"><p class="muted">載入中…</p></div>';
@@ -1983,28 +2020,9 @@ function pageNew(root,q){
     audiencePicker=window.LunchParticipants.picker(root.querySelector('#newAudience'),{});
     var gs=root.querySelector('#gs'),gt=root.querySelector('#gt'),gsStatus=root.querySelector('#gsStatus');
     var form=root.querySelector('#f'),submit=form.querySelector('[type=submit]');
-    var goSel=root.querySelector('#goSel'),goIn=root.querySelector('#go'),OWNER_OTHER='__other__';
-    // 自己排第一個，其他會員依部門分組（optgroup），最後是「其他」
-    function ownerGroups(dir){
-      var me=currentUser&&typeof currentUser.name==='string'?currentUser.name.trim().slice(0,20):'',seen={},depts={};
-      if(me)seen['\u0000'+me]=1;
-      Object.keys(dir||{}).map(function(k){return dir[k];}).filter(function(p){return p&&typeof p.name==='string'&&p.name.trim();}).forEach(function(p){
-        var n=p.name.trim().slice(0,20),d=String(p.department||'').trim()||'未填部門';
-        if(n===me||seen[d+'\u0000'+n])return;seen[d+'\u0000'+n]=1;(depts[d]=depts[d]||[]).push(n);
-      });
-      return {me:me,depts:Object.keys(depts).sort(function(a,b){return a.localeCompare(b,'zh-Hant');}).map(function(d){return {d:d,names:depts[d].sort(function(a,b){return a.localeCompare(b,'zh-Hant');})};})};
-    }
-    function syncOwner(){var other=goSel.value===OWNER_OTHER;goIn.style.display=other?'':'none';if(!other)root.querySelector('#goE').hidden=true;}
-    function fillOwners(dir){
-      var keep=goSel.value,g=ownerGroups(dir),all=[];
-      function opt(n){all.push(n);return '<option value="'+esc(n,true)+'">'+esc(n)+'</option>';}
-      goSel.innerHTML=(g.me?opt(g.me):'')+g.depts.map(function(x){return '<optgroup label="'+esc(x.d,true)+'">'+x.names.map(opt).join('')+'</optgroup>';}).join('')+'<option value="'+OWNER_OTHER+'">其他</option>';
-      goSel.value=keep&&(keep===OWNER_OTHER||all.indexOf(keep)>=0)?keep:(all[0]||OWNER_OTHER);
-      syncOwner();
-    }
-    fillOwners({});
-    goSel.addEventListener('change',function(){syncOwner();if(goSel.value===OWNER_OTHER)goIn.focus();});
-    DB.get('memberDirectory').then(function(v){if(alive)fillOwners(v||{});}).catch(function(){});
+    // 負責人下拉：共用 ownerPicker（團管理設定也用同一份）
+    var owners=ownerPicker(root.querySelector('#goSel'),root.querySelector('#go'),null,function(other){if(!other)root.querySelector('#goE').hidden=true;});
+    DB.get('memberDirectory').then(function(v){if(alive)owners.fill(v||{});}).catch(function(){});
     function syncTitle(){if(!titleTouched)gt.value=defTitle(shops[gs.value]&&shops[gs.value].name);}
     function syncShipping(){var threshold=parseFreeShippingThreshold(shops[gs.value]&&shops[gs.value].freeShippingThreshold);root.querySelector('#gfs').value=Number.isFinite(threshold)&&threshold>0?String(threshold):'';}
     function syncStatus(){
@@ -2035,7 +2053,7 @@ function pageNew(root,q){
       [gdEl,gmEl,gfsEl].forEach(clearFieldErr);
       function showAt(el,msg,after){fieldErr(el,msg,after);if(el===gmEl)gdEl.classList.add('has-err');if(el.scrollIntoView)el.scrollIntoView({block:'center',behavior:'smooth'});el.focus({preventScroll:true});}
       var selected=gs.value,sh=shops[selected];
-      var owner=(goSel.value===OWNER_OTHER?goIn.value:goSel.value).trim(),title=gt.value.trim()||defTitle(sh&&sh.name);
+      var owner=owners.value(),title=gt.value.trim()||defTitle(sh&&sh.name);
       var dls=parseDT(root.querySelector('#gd').value,root.querySelector('#gm').value);
       root.querySelector('#goE').hidden=!!owner;
       function er(m){fE.textContent=m;fE.hidden=false;}
@@ -2770,7 +2788,7 @@ function wireShare(scope,gid,title,getGroup){
   if(sb)sb.addEventListener('click',function(){navigator.share({title:title,url:url}).catch(function(){});});
 }
 function pageAdmin(root,gid,q){
-  var group=null,orders={},paid={},got=false,tab=q.tab==='people'||q.tab==='set'?'set':'pay',mode=null,setBuilt=false,pageAlive=true,peopleController=null,receivers={},receiverReady=false,ordersReady=false,receiverSaving=false,bulkBusy=false,payWasClosed=null,openRoster=false,closeBusy=false;
+  var group=null,orders={},paid={},got=false,tab=q.tab==='people'||q.tab==='set'?'set':'pay',mode=null,setBuilt=false,pageAlive=true,peopleController=null,receivers={},receiverReady=false,ordersReady=false,receiverSaving=false,bulkBusy=false,payWasClosed=null,openRoster=false,closeBusy=false,ownerCtl=null;
   root.innerHTML='<div class="page"><p class="muted">載入中…</p></div>';
   var $=function(s){return root.querySelector(s);};
   function adminMounted(){return pageAlive&&group&&!group.deleted&&root.isConnected!==false;}
@@ -3072,7 +3090,8 @@ function pageAdmin(root,gid,q){
     return '<div class="admin-settings">'+shareBlock(gid)+
       '<details class="card group-settings-details" open><summary>團購設定</summary><div class="group-settings-body"><form class="form settings-fields" id="sf" novalidate>'+
       '<div class="fld settings-title"><label for="stl">團名</label><input id="stl" maxlength="40" value="'+esc(group.title)+'" autocomplete="off"></div>'+
-      '<div class="fld settings-owner"><label for="sow">負責人</label><input id="sow" maxlength="20" value="'+esc(group.owner)+'" autocomplete="off"></div>'+
+      // 2026-12-08 使用者：「負責人這邊不能選擇」→ 改成跟開新團同一個會員下拉（ownerPicker），選「其他」才出現輸入框；只改顯示名字，團主權限與收款人不變
+      '<div class="fld settings-owner"><label for="sowSel">負責人</label><select id="sowSel"></select><input id="sow" class="owner-other" maxlength="20" autocomplete="off" placeholder="輸入負責人名字" aria-label="其他負責人名字" style="display:none"></div>'+
       '<div class="fld"><label for="sdd">截止日期</label><input id="sdd" type="date" value="'+dateVal(group.deadline)+'"></div>'+
       '<div class="fld"><label for="sdt">截止時間</label><input id="sdt" type="time" value="'+fmtTime(group.deadline)+'"></div>'+
       '<div class="fld settings-shipping"><label for="sfs">免運門檻（元，選填）</label><input id="sfs" inputmode="numeric" maxlength="7" value="'+esc(group.freeShippingThreshold||'')+'" placeholder="留白或 0 不設定"></div>'+
@@ -3088,7 +3107,7 @@ function pageAdmin(root,gid,q){
   }
   function syncGroupSettings(){
     syncSettingInput($('#stl'),String(group.title||''));
-    syncSettingInput($('#sow'),String(group.owner||''));
+    if(ownerCtl)ownerCtl.setBase(String(group.owner||''));
     syncSettingInput($('#sfs'),String(group.freeShippingThreshold||''));
     var date=$('#sdd'),time=$('#sdt');
     if(date.value===date.defaultValue&&time.value===time.defaultValue){
@@ -3242,19 +3261,20 @@ function pageAdmin(root,gid,q){
       if(!setBuilt){
         if(peopleController)peopleController.destroy();
         body.innerHTML=setHtml();
+        ownerCtl=ownerPicker($('#sowSel'),$('#sow'),String(group.owner||''));ownerCtl.fill(receivers);
         peopleController=window.LunchParticipants.management($('#peopleView'),group,orders,gid,openRoster,{hideProgress:true,label:'參加名單'});
         openRoster=false;
         setBuilt=true;
         wireShare(body,gid,group.title,function(){return group;});
         $('#sf').addEventListener('submit',function(e){
           e.preventDefault();var sE=$('#sE');sE.hidden=true;
-          var title=$('#stl').value.trim(),owner=$('#sow').value.trim(),dl=parseDT($('#sdd').value,$('#sdt').value);
+          var ctl=ownerCtl,title=$('#stl').value.trim(),owner=ctl?ctl.value():'',dl=parseDT($('#sdd').value,$('#sdt').value);
           function er(m){sE.textContent=m;sE.hidden=false;}
           if(!title||!owner){er('團名和負責人都要填');return;}
           if(isNaN(dl)){er('請選好截止日期與時間');return;}
           var freeShippingThreshold=parseFreeShippingThreshold($('#sfs').value);
           if(!Number.isFinite(freeShippingThreshold)){er('免運門檻請填 0–1,000,000 的整數，或留白');$('#sfs').focus();return;}
-          DB.updateGroupAccess(gid,group,{title:title,owner:owner,deadline:dl,freeShippingThreshold:freeShippingThreshold}).then(function(){toast('設定已儲存');}).catch(fail);
+          DB.updateGroupAccess(gid,group,{title:title,owner:owner,deadline:dl,freeShippingThreshold:freeShippingThreshold}).then(function(){if(ctl===ownerCtl)ctl.saved(owner);toast('設定已儲存');}).catch(fail);
         });
       }
       if(peopleController)peopleController.update(group,orders);
@@ -3262,13 +3282,13 @@ function pageAdmin(root,gid,q){
     }
   }
   var detailsOff=[];
-  function stopDetails(){detailsOff.forEach(function(off){off();});detailsOff=[];orders={};paid={};receivers={};ordersReady=false;receiverReady=false;if(peopleController){peopleController.destroy();peopleController=null;}setBuilt=false;}
+  function stopDetails(){detailsOff.forEach(function(off){off();});detailsOff=[];orders={};paid={};receivers={};ordersReady=false;receiverReady=false;if(peopleController){peopleController.destroy();peopleController=null;}ownerCtl=null;setBuilt=false;}
   var groupOff=DB.on('groups/'+gid,function(v){
     group=v;got=true;
     if(!mayViewGroup(group)||!allowed())stopDetails();
     draw();
     if(mayViewGroup(group)&&allowed()&&!detailsOff.length){
-      detailsOff=[DB.on('memberDirectory',function(v){receivers=v||{};receiverReady=true;if(mode==='main'&&tab==='pay')draw();}),DB.on('orders/'+gid,function(v){orders=v||{};ordersReady=true;if(mode==='main')draw();},{onError:function(){orders={};ordersReady=false;if(mode==='main')draw();}}),DB.on('paid/'+gid,function(v){paid=v||{};if(mode==='main'&&tab==='pay')draw();},{onError:function(){paid={};if(mode==='main'&&tab==='pay')draw();}})];
+      detailsOff=[DB.on('memberDirectory',function(v){receivers=v||{};receiverReady=true;if(ownerCtl)ownerCtl.fill(receivers);if(mode==='main'&&tab==='pay')draw();}),DB.on('orders/'+gid,function(v){orders=v||{};ordersReady=true;if(mode==='main')draw();},{onError:function(){orders={};ordersReady=false;if(mode==='main')draw();}}),DB.on('paid/'+gid,function(v){paid=v||{};if(mode==='main'&&tab==='pay')draw();},{onError:function(){paid={};if(mode==='main'&&tab==='pay')draw();}})];
     }
   },{onError:function(){if(!pageAlive)return;group=null;got=true;stopDetails();draw();}});
   var tm=setInterval(function(){
