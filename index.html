@@ -1145,10 +1145,12 @@ function loadMemberAv(id){
 // 2026-12-08 首頁卡片頭貼跟著「負責人」名字走：設定頁可以把負責人改成別人，但 ownerUserId（開團的人）不變，原本頭貼一直是開團的人。
 // 用 memberDirectory 把名字對回會員（同名時優先開團的人）；名單外的名字（「其他」打的）顯示名字第一個字；名單讀不到就照舊用開團的人。
 var ODIR,ODIR_FOR;
+// 名字比對不分大小寫、全半形與多餘空白（舊團有手打的「jun」，要對到「Jun」）
+function ownerNameKey(s){return String(s||'').trim().slice(0,20).normalize('NFKC').replace(/\s+/g,' ').toLowerCase();}
 function ownerAvUid(name,creator){
   if(!ODIR)return ODIR===false?creator:'';
-  var n=String(name||'').trim().slice(0,20);if(!n)return creator;
-  var ids=Object.keys(ODIR).filter(function(k){var p=ODIR[k];return p&&typeof p.name==='string'&&p.name.trim().slice(0,20)===n;});
+  var n=ownerNameKey(name);if(!n)return creator;
+  var ids=Object.keys(ODIR).filter(function(k){var p=ODIR[k];return p&&typeof p.name==='string'&&ownerNameKey(p.name)===n;});
   return ids.indexOf(creator)>=0?creator:(ids[0]||'');
 }
 function loadOwnerDir(){
