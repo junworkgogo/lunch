@@ -529,7 +529,7 @@ a{color:#394150}
 <script src="traditional.js?v=20261117lazy"></script>
 <script src="group-access.js?v=20261124five1"></script>
 <link rel="stylesheet" href="datetime-picker.css?v=20261119click1">
-<link rel="stylesheet" href="ui-proportions.css?v=20261208owner">
+<link rel="stylesheet" href="ui-proportions.css?v=20261208time">
 <link rel="stylesheet" href="pay-methods.css?v=20261204fix2">
 <link rel="stylesheet" href="order-lines.css?v=20261204fix2">
 <link rel="stylesheet" href="cart-order.css?v=20261207edit">
@@ -1142,6 +1142,31 @@ function loadMemberAv(id){
     Array.prototype.forEach.call(document.querySelectorAll('[data-av-uid]'),function(s){if(s.getAttribute('data-av-uid')===id)s.innerHTML=memberAvHtml(id,s.getAttribute('data-av-name'));});
   });
 }
+// 2026-12-08 首頁卡片頭貼跟著「負責人」名字走：設定頁可以把負責人改成別人，但 ownerUserId（開團的人）不變，原本頭貼一直是開團的人。
+// 用 memberDirectory 把名字對回會員（同名時優先開團的人）；名單外的名字（「其他」打的）顯示名字第一個字；名單讀不到就照舊用開團的人。
+var ODIR,ODIR_FOR;
+function ownerAvUid(name,creator){
+  if(!ODIR)return ODIR===false?creator:'';
+  var n=String(name||'').trim().slice(0,20);if(!n)return creator;
+  var ids=Object.keys(ODIR).filter(function(k){var p=ODIR[k];return p&&typeof p.name==='string'&&p.name.trim().slice(0,20)===n;});
+  return ids.indexOf(creator)>=0?creator:(ids[0]||'');
+}
+function loadOwnerDir(){
+  var me=userId()||'';if(ODIR!==undefined&&ODIR_FOR===me)return;ODIR_FOR=me;ODIR=null;
+  DB.get('memberDirectory').then(function(v){if(ODIR_FOR===me)ODIR=v&&typeof v==='object'?v:{};},function(){if(ODIR_FOR===me)ODIR=false;}).then(function(){
+    if(ODIR_FOR!==me)return;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-owner-of]'),function(s){
+      var name=s.getAttribute('data-av-name'),uid=ownerAvUid(name,s.getAttribute('data-owner-of'));
+      s.setAttribute('data-av-uid',uid||'');if(uid)loadMemberAv(uid);s.innerHTML=memberAvHtml(uid,name);
+    });
+  });
+}
+function ownerAvSlot(g,cls){
+  loadOwnerDir();
+  var name=String(g.owner||''),creator=String(g.ownerUserId||''),uid=ownerAvUid(name,creator);
+  if(uid)loadMemberAv(uid);
+  return '<span class="'+cls+'" data-owner-of="'+esc(creator)+'" data-av-uid="'+esc(uid||'')+'" data-av-name="'+esc(name)+'">'+memberAvHtml(uid,name)+'</span>';
+}
 function shareUrl(gid){return location.href.split('#')[0]+'#/g/'+gid;}
 function mapUrls(addr){var q=encodeURIComponent(addr);return {embed:'https://www.google.com/maps?q='+q+'&output=embed&hl=zh-TW',open:'https://www.google.com/maps/search/?api=1&query='+q};}
 function mapHtml(addr,preferred){
@@ -1178,7 +1203,7 @@ function pageHome(root,history){
   function canRemove(g){return !!(g&&currentUser&&(currentUser.authenticated||(!FIREBASE_CONFIG&&currentUser.demo))&&(adminUser()||g.ownerUserId&&g.ownerUserId===userId()));}
   function card(id,g,ended){
     var s=stats(id),closed=groupClosed(g);
-    return '<article class="card gcard'+(ended?' ended':'')+' group-card-link"><span class="gcard-owner" role="img" aria-label="負責人 '+esc(g.owner)+'" title="負責人 '+esc(g.owner)+'">'+memberAvSlot(g.ownerUserId,g.owner,'gcard-av')+'</span><h3><a class="group-card-title" href="#/g/'+esc(id)+'">'+esc(g.title)+'</a></h3><ul class="meta"><li>'+I('store')+esc((g.shop||{}).name)+'</li><li class="gcard-deadline">'+I('clock')+'<span class="gcard-deadline-text">'+esc(fmtDeadline(g.deadline))+' 截止</span><b>'+(closed?'已截止':esc(fmtLeft(g.deadline-now())))+'</b></li><li>'+I('people')+'已訂 '+s.people+' 人・'+s.qty+' 份</li></ul><div class="actions"><a class="btn '+(ended?'':'primary')+'" href="#/g/'+esc(id)+'">'+(ended?'查看':(mayJoinGroup(g)?'我要點餐':'查看團購'))+'</a><a class="btn" href="#/g/'+esc(id)+'/admin">管理</a>'+(ended&&canRemove(g)?'<button type="button" class="group-delete" data-delete-group="'+esc(id)+'" title="刪除團購" aria-label="刪除團購：'+esc(g.title)+'">'+I('trash',18)+'</button>':'')+'</div></article>';
+    return '<article class="card gcard'+(ended?' ended':'')+' group-card-link"><span class="gcard-owner" role="img" aria-label="負責人 '+esc(g.owner)+'" title="負責人 '+esc(g.owner)+'">'+ownerAvSlot(g,'gcard-av')+'</span><h3><a class="group-card-title" href="#/g/'+esc(id)+'">'+esc(g.title)+'</a></h3><ul class="meta"><li>'+I('store')+esc((g.shop||{}).name)+'</li><li class="gcard-deadline">'+I('clock')+'<span class="gcard-deadline-text">'+esc(fmtDeadline(g.deadline))+' 截止</span><b>'+(closed?'已截止':esc(fmtLeft(g.deadline-now())))+'</b></li><li>'+I('people')+'已訂 '+s.people+' 人・'+s.qty+' 份</li></ul><div class="actions"><a class="btn '+(ended?'':'primary')+'" href="#/g/'+esc(id)+'">'+(ended?'查看':(mayJoinGroup(g)?'我要點餐':'查看團購'))+'</a><a class="btn" href="#/g/'+esc(id)+'/admin">管理</a>'+(ended&&canRemove(g)?'<button type="button" class="group-delete" data-delete-group="'+esc(id)+'" title="刪除團購" aria-label="刪除團購：'+esc(g.title)+'">'+I('trash',18)+'</button>':'')+'</div></article>';
   }
   function draw(){
     var ids=Object.keys(groups).filter(function(k){return mayViewGroup(groups[k]);});
@@ -1935,19 +1960,19 @@ function pageShopEdit(root,id){
 }
 
 /* ---------- 開團 ---------- */
-// 2026-12-08 負責人下拉（開新團、團管理設定共用同一份，不要再各寫一份）：自己排第一個，其他會員依部門分組（optgroup），最後是「其他」（選了才出現輸入框）
+// 2026-12-08 負責人下拉（開新團、團管理設定共用同一份，不要再各寫一份）：全部會員依部門分組（optgroup），自己也照部門放（使用者選的），最後是「其他」（選了才出現輸入框）
+// 開新團預設選自己；自己不在名單裡（名單還沒讀到、沒填部門資料）才暫時排在最上面
 // base＝這個團目前的負責人（開新團傳 null＝預設自己）；dirty＝使用者動過，名單或別人改了負責人時不蓋掉他的選擇
 var OWNER_OTHER='__other__';
 function ownerPicker(sel,inp,base,onSync){
   var all=[],dirty=false,dir={};
   function groups(){
-    var me=currentUser&&typeof currentUser.name==='string'?currentUser.name.trim().slice(0,20):'',seen={},depts={};
-    if(me)seen['\u0000'+me]=1;
+    var me=currentUser&&typeof currentUser.name==='string'?currentUser.name.trim().slice(0,20):'',seen={},depts={},listed=false;
     Object.keys(dir||{}).map(function(k){return dir[k];}).filter(function(p){return p&&typeof p.name==='string'&&p.name.trim();}).forEach(function(p){
       var n=p.name.trim().slice(0,20),d=String(p.department||'').trim()||'未填部門';
-      if(n===me||seen[d+'\u0000'+n])return;seen[d+'\u0000'+n]=1;(depts[d]=depts[d]||[]).push(n);
+      if(seen[d+'\u0000'+n])return;seen[d+'\u0000'+n]=1;if(n===me)listed=true;(depts[d]=depts[d]||[]).push(n);
     });
-    return {me:me,depts:Object.keys(depts).sort(function(a,b){return a.localeCompare(b,'zh-Hant');}).map(function(d){return {d:d,names:depts[d].sort(function(a,b){return a.localeCompare(b,'zh-Hant');})};})};
+    return {me:me,top:me&&!listed?me:'',depts:Object.keys(depts).sort(function(a,b){return a.localeCompare(b,'zh-Hant');}).map(function(d){return {d:d,names:depts[d].sort(function(a,b){return a.localeCompare(b,'zh-Hant');})};})};
   }
   function sync(){var other=sel.value===OWNER_OTHER;inp.style.display=other?'':'none';if(onSync)onSync(other);}
   function select(name){if(all.indexOf(name)>=0){sel.value=name;inp.value='';}else{sel.value=OWNER_OTHER;inp.value=name;}}
@@ -1955,8 +1980,9 @@ function ownerPicker(sel,inp,base,onSync){
     if(d)dir=d;
     var keep=sel.value,g=groups();all=[];
     function opt(n){all.push(n);return '<option value="'+esc(n,true)+'">'+esc(n)+'</option>';}
-    sel.innerHTML=(g.me?opt(g.me):'')+g.depts.map(function(x){return '<optgroup label="'+esc(x.d,true)+'">'+x.names.map(opt).join('')+'</optgroup>';}).join('')+'<option value="'+OWNER_OTHER+'">其他</option>';
-    if(!dirty&&base!=null)select(base);
+    sel.innerHTML=(g.top?opt(g.top):'')+g.depts.map(function(x){return '<optgroup label="'+esc(x.d,true)+'">'+x.names.map(opt).join('')+'</optgroup>';}).join('')+'<option value="'+OWNER_OTHER+'">其他</option>';
+    var target=dirty?null:(base!=null?base:(g.me||null));
+    if(target!=null)select(target);
     else sel.value=keep&&(keep===OWNER_OTHER||all.indexOf(keep)>=0)?keep:(all[0]||OWNER_OTHER);
     sync();
   }
@@ -2979,10 +3005,11 @@ function pageAdmin(root,gid,q){
   if(!savedCopy||typeof savedCopy!=='object'||Array.isArray(savedCopy))savedCopy={};
   // 2026-11-28 使用者：拿掉「團名」「店家地址」；預設勾 店家名稱、送達地址、點餐清單、聯絡電話、數量與金額。
   // 舊版（沒有 v:2）存的勾選一律不沿用，才會套到新預設；送達地址、聯絡電話照舊保留。
-  var copyChoices=Object.assign({shopName:true,shopPhone:false,contactName:false,contactPhone:true,deliveryAddress:true,items:true,totals:true,orderers:true},(savedCopy.v===2&&savedCopy.choices)||{});
-  var copyValues={deliveryAddress:typeof savedCopy.deliveryAddress==='string'&&savedCopy.deliveryAddress.trim()?savedCopy.deliveryAddress.slice(0,300):'臺中市西屯區惠來里市政路500號11樓-3號',contactPhone:typeof savedCopy.contactPhone==='string'&&savedCopy.contactPhone.trim()?savedCopy.contactPhone.slice(0,60):'04 2254 5358'};
+  // 2026-12-08 使用者：叫餐彙整缺「預計想送達時間」，時間要用選的（跟截止時間同一個時間選擇器）→ 欄名「希望送達時間」、勾選項「送達時間」；每個團各自記，沒選就不寫
+  var copyChoices=Object.assign({shopName:true,shopPhone:false,contactName:false,contactPhone:true,deliveryAddress:true,deliveryTime:true,items:true,totals:true,orderers:true},(savedCopy.v===2&&savedCopy.choices)||{});
+  var copyValues={deliveryAddress:typeof savedCopy.deliveryAddress==='string'&&savedCopy.deliveryAddress.trim()?savedCopy.deliveryAddress.slice(0,300):'臺中市西屯區惠來里市政路500號11樓-3號',contactPhone:typeof savedCopy.contactPhone==='string'&&savedCopy.contactPhone.trim()?savedCopy.contactPhone.slice(0,60):'04 2254 5358',deliveryTime:typeof savedCopy.deliveryTime==='string'&&/^\d{2}:\d{2}$/.test(savedCopy.deliveryTime)?savedCopy.deliveryTime:''};
   // 2026-11-29 使用者選 A 精簡版名稱（只改勾選項與輸入框標籤；複製出來的文字格式照使用者 11/28 給的範例不變）
-  var copyFields=[['shopName','店名'],['shopPhone','店家電話'],['contactName','聯絡人'],['contactPhone','聯絡電話'],['deliveryAddress','送餐地址'],['items','餐點'],['totals','合計'],['orderers','誰點的']];
+  var copyFields=[['shopName','店名'],['shopPhone','店家電話'],['contactName','聯絡人'],['contactPhone','聯絡電話'],['deliveryAddress','送餐地址'],['deliveryTime','送達時間'],['items','餐點'],['totals','合計'],['orderers','誰點的']];
   function copyFieldAvailable(key){
     if(key==='shopPhone')return !!group.shop.phone;
     return true;
@@ -3014,9 +3041,10 @@ function pageAdmin(root,gid,q){
   }
   // 2026-11-28 照使用者給的範例：不放團名與分類標題；沒填的資料整行不寫；區塊之間用「-」隔開
   function sumText(a){
-    var head=[],contact=[],list=[],tot=[],addr=copyValues.deliveryAddress.trim(),phone=copyValues.contactPhone.trim(),owner=String(group.owner||'').trim();
+    var head=[],contact=[],list=[],tot=[],addr=copyValues.deliveryAddress.trim(),eta=copyValues.deliveryTime.trim(),phone=copyValues.contactPhone.trim(),owner=String(group.owner||'').trim();
     if(copyChoices.shopName&&group.shop.name)head.push('店家名稱：'+group.shop.name);
     if(copyChoices.shopPhone&&group.shop.phone)head.push('店家電話：'+group.shop.phone);
+    if(copyChoices.deliveryTime&&eta)head.push('希望送達時間：'+eta);
     if(copyChoices.deliveryAddress&&addr)head.push('送達地址：'+addr,deliveryMapUrl(addr));
     if(copyChoices.contactName&&owner)contact.push('聯絡人：'+owner);
     if(copyChoices.contactPhone&&phone)contact.push('聯絡電話：'+phone);
@@ -3038,7 +3066,7 @@ function pageAdmin(root,gid,q){
   function copyControls(a){
     var fields=copyFields.map(function(f){var available=copyFieldAvailable(f[0]);return '<label'+(available?'':' class="is-unavailable"')+'><input type="checkbox" data-summary-field="'+f[0]+'"'+(copyChoices[f[0]]&&available?' checked':'')+(available?'':' disabled')+'><span>'+f[1]+(available?'':'（未填）')+'</span></label>';}).join('');
     return '<section class="summary-copy-panel" aria-label="自訂複製內容"><div class="summary-copy-toolbar"><button type="button" class="btn primary copy-sum-main" id="copySum" aria-label="複製叫餐文字" title="複製叫餐文字">'+I('copy',16)+'<span class="copy-sum-label">複製叫餐文字</span></button><fieldset class="summary-copy-fields"><legend>複製時包含</legend>'+fields+'</fieldset></div>'+
-      '<div class="summary-copy-values"><div class="fld"><label for="summaryDelivery">送餐地址</label><input id="summaryDelivery" data-summary-value="deliveryAddress" maxlength="300" autocomplete="off" placeholder="填入公司或收餐地址" value="'+esc(copyValues.deliveryAddress,true)+'"></div><div class="fld"><label for="summaryPhone">聯絡電話</label><input id="summaryPhone" data-summary-value="contactPhone" type="tel" maxlength="60" autocomplete="off" placeholder="收餐聯絡電話" value="'+esc(copyValues.contactPhone,true)+'"></div></div>'+
+      '<div class="summary-copy-values"><div class="fld"><label for="summaryDelivery">送餐地址</label><input id="summaryDelivery" data-summary-value="deliveryAddress" maxlength="300" autocomplete="off" placeholder="填入公司或收餐地址" value="'+esc(copyValues.deliveryAddress,true)+'"></div><div class="fld"><label for="summaryPhone">聯絡電話</label><input id="summaryPhone" data-summary-value="contactPhone" type="tel" maxlength="60" autocomplete="off" placeholder="收餐聯絡電話" value="'+esc(copyValues.contactPhone,true)+'"></div><div class="fld"><label for="summaryTime">希望送達時間</label><input id="summaryTime" data-summary-value="deliveryTime" type="time" value="'+esc(copyValues.deliveryTime,true)+'"></div></div>'+
       '<details class="summary-copy-preview"><summary>預覽複製內容</summary><pre id="summaryCopyPreview">'+esc(sumText(a))+'</pre></details><p class="err" id="summaryCopyError" role="alert" hidden></p><div id="cpf"></div></section>';
   }
   function summaryInput(event){
@@ -3046,7 +3074,7 @@ function pageAdmin(root,gid,q){
     if(!field&&!value)return;
     if(field&&copyFields.some(function(f){return f[0]===field;}))copyChoices[field]=event.target.checked;
     if(value&&Object.prototype.hasOwnProperty.call(copyValues,value))copyValues[value]=event.target.value;
-    LS.set(copyKey,{v:2,choices:copyChoices,deliveryAddress:copyValues.deliveryAddress,contactPhone:copyValues.contactPhone});
+    LS.set(copyKey,{v:2,choices:copyChoices,deliveryAddress:copyValues.deliveryAddress,contactPhone:copyValues.contactPhone,deliveryTime:copyValues.deliveryTime});
     var preview=$('#summaryCopyPreview'),text=sumText(aggregate());if(preview)preview.textContent=text;
     var fallback=$('#cpf textarea');if(fallback)fallback.value=text;
     var error=$('#summaryCopyError');if(error)error.hidden=true;

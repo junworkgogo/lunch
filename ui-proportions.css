@@ -46,7 +46,7 @@ body #app .summary-copy-fields legend{float:left;width:100%;font-size:12px;color
 body #app .summary-copy-fields label{display:inline-flex;align-items:center;gap:6px;min-height:30px;font-size:13px;white-space:nowrap;cursor:pointer}
 body #app .summary-copy-fields input{appearance:auto;flex:none;width:15px;height:15px;min-height:0;margin:0;padding:0;border-radius:3px;accent-color:var(--accent)}
 body #app .summary-copy-fields .is-unavailable{color:#999;cursor:default}
-body #app .summary-copy-values{display:grid;grid-template-columns:minmax(0,2fr) minmax(180px,1fr);gap:12px;max-width:780px}
+body #app .summary-copy-values{display:grid;grid-template-columns:minmax(0,2fr) minmax(160px,1fr) minmax(140px,.8fr);gap:12px;max-width:900px}
 body #app .summary-copy-values .fld{gap:5px}
 body #app .summary-copy-values label{font-size:12px;font-weight:500}
 body #app .summary-copy-values input{min-height:38px;padding:7px 10px;font-size:14px}
@@ -114,6 +114,7 @@ body .order-confetti i.dot{width:4px;height:4px}
 @media(max-width:768px){body .order-success-dialog{padding:22px 20px}body .order-success-actions .btn{min-height:40px}}
 @media(min-width:769px){
   body .dt-trigger{line-height:22px}
+  body #app .summary-copy-values .dt-trigger{min-height:40.5px}
   body .dt-value{min-height:38px;padding:4px 12px;font-size:22px!important;line-height:28px}
   body .dt-month button,body .dt-close{width:32px;height:32px}
   body .dt-month button{font-size:20px}
