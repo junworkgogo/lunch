@@ -518,7 +518,7 @@ a{color:#394150}
 <link rel="stylesheet" href="drink-options.css?v=20261124five1">
 <link rel="stylesheet" href="account-tabs.css?v=20261126a">
 <link rel="stylesheet" href="happy-rain.css?v=20261119faces1">
-<link rel="stylesheet" href="refined.css?v=20261204fix2">
+<link rel="stylesheet" href="refined.css?v=20261209transfer">
 <link rel="stylesheet" href="members-orders-tabs.css?v=20261126orders3">
 <link rel="stylesheet" href="admin-order-editor.css?v=20261124five1">
 <link rel="stylesheet" href="order-assignment.css?v=20261124five1">
@@ -1969,26 +1969,37 @@ function pageShopEdit(root,id){
 // 開新團預設選自己；自己不在名單裡（名單還沒讀到、沒填部門資料）才暫時排在最上面
 // base＝這個團目前的負責人（開新團傳 null＝預設自己）；dirty＝使用者動過，名單或別人改了負責人時不蓋掉他的選擇
 var OWNER_OTHER='__other__';
-function ownerPicker(sel,inp,base,onSync){
+// 2026-12-09 使用者選「真的轉讓」：選單上的會員帶 uid（data-uid），儲存時若跟開團人不同就連開團人（ownerUserId）一起換。
+// 「其他」手打的名字沒有 uid＝只改顯示名字。同部門同名的兩個人分不出是誰，該選項不帶 uid（只當名字用）。
+function ownerPicker(sel,inp,base,onSync,baseUid){
   var all=[],dirty=false,dir={};
+  baseUid=baseUid||'';
   function groups(){
     var me=currentUser&&typeof currentUser.name==='string'?currentUser.name.trim().slice(0,20):'',seen={},depts={},listed=false;
-    Object.keys(dir||{}).map(function(k){return dir[k];}).filter(function(p){return p&&typeof p.name==='string'&&p.name.trim();}).forEach(function(p){
-      var n=p.name.trim().slice(0,20),d=String(p.department||'').trim()||'未填部門';
-      if(seen[d+'\u0000'+n])return;seen[d+'\u0000'+n]=1;if(n===me)listed=true;(depts[d]=depts[d]||[]).push(n);
+    Object.keys(dir||{}).forEach(function(id){
+      var p=dir[id];if(!(p&&typeof p.name==='string'&&p.name.trim()))return;
+      var n=p.name.trim().slice(0,20),d=String(p.department||'').trim()||'未填部門',k=d+'\u0000'+n;
+      if(seen[k]){seen[k].uid='';return;}
+      seen[k]={n:n,uid:/^[A-Za-z0-9_-]{1,160}$/.test(id)?id:''};if(n===me)listed=true;(depts[d]=depts[d]||[]).push(seen[k]);
     });
-    return {me:me,top:me&&!listed?me:'',depts:Object.keys(depts).sort(function(a,b){return a.localeCompare(b,'zh-Hant');}).map(function(d){return {d:d,names:depts[d].sort(function(a,b){return a.localeCompare(b,'zh-Hant');})};})};
+    return {me:me,top:me&&!listed?{n:me,uid:userId()||''}:null,depts:Object.keys(depts).sort(function(a,b){return a.localeCompare(b,'zh-Hant');}).map(function(d){return {d:d,people:depts[d].sort(function(a,b){return a.n.localeCompare(b.n,'zh-Hant');})};})};
   }
   function sync(){var other=sel.value===OWNER_OTHER;inp.style.display=other?'':'none';if(onSync)onSync(other);}
-  function select(name){if(all.indexOf(name)>=0){sel.value=name;inp.value='';}else{sel.value=OWNER_OTHER;inp.value=name;}}
+  function pickUid(){var o=sel.value===OWNER_OTHER?null:sel.options[sel.selectedIndex];return o&&o.getAttribute('data-uid')||'';}
+  function select(name,uid){
+    var hits=Array.prototype.filter.call(sel.options,function(o){return o.value===name&&o.value!==OWNER_OTHER;});
+    if(hits.length){var hit=uid&&hits.filter(function(o){return o.getAttribute('data-uid')===uid;})[0];(hit||hits[0]).selected=true;inp.value='';}
+    else{sel.value=OWNER_OTHER;inp.value=name;}
+  }
   function fill(d){
     if(d)dir=d;
-    var keep=sel.value,g=groups();all=[];
-    function opt(n){all.push(n);return '<option value="'+esc(n,true)+'">'+esc(n)+'</option>';}
-    sel.innerHTML=(g.top?opt(g.top):'')+g.depts.map(function(x){return '<optgroup label="'+esc(x.d,true)+'">'+x.names.map(opt).join('')+'</optgroup>';}).join('')+'<option value="'+OWNER_OTHER+'">其他</option>';
+    var keep=sel.value,keepUid=pickUid(),g=groups();all=[];
+    function opt(x){all.push(x.n);return '<option value="'+esc(x.n,true)+'" data-uid="'+esc(x.uid,true)+'">'+esc(x.n)+'</option>';}
+    sel.innerHTML=(g.top?opt(g.top):'')+g.depts.map(function(x){return '<optgroup label="'+esc(x.d,true)+'">'+x.people.map(opt).join('')+'</optgroup>';}).join('')+'<option value="'+OWNER_OTHER+'">其他</option>';
     var target=dirty?null:(base!=null?base:(g.me||null));
-    if(target!=null)select(target);
-    else sel.value=keep&&(keep===OWNER_OTHER||all.indexOf(keep)>=0)?keep:(all[0]||OWNER_OTHER);
+    if(target!=null)select(target,base!=null?baseUid:(userId()||''));
+    else if(keep&&keep!==OWNER_OTHER&&all.indexOf(keep)>=0)select(keep,keepUid);
+    else sel.value=keep===OWNER_OTHER?OWNER_OTHER:(all[0]||OWNER_OTHER);
     sync();
   }
   sel.addEventListener('change',function(){dirty=true;sync();if(sel.value===OWNER_OTHER)inp.focus();});
@@ -1996,11 +2007,13 @@ function ownerPicker(sel,inp,base,onSync){
   fill({});
   return {
     value:function(){return (sel.value===OWNER_OTHER?inp.value:sel.value).trim();},
+    // 選的是哪位會員（uid）；選「其他」或分不出是誰時回空字串
+    uid:pickUid,
     fill:fill,
     // 別人改了負責人：這裡沒動過才跟著換
-    setBase:function(name){if(name===base)return;base=name;if(!dirty){select(name);sync();}},
+    setBase:function(name,uid){uid=uid||'';if(name===base&&uid===baseUid)return;base=name;baseUid=uid;if(!dirty){select(name,uid);sync();}},
     // 存好了：以存進去的名字為準，之後的遠端更新照常帶入
-    saved:function(name){base=name;dirty=false;select(name);sync();}
+    saved:function(name,uid){base=name;baseUid=uid||'';dirty=false;select(name,baseUid);sync();}
   };
 }
 function pageNew(root,q){
@@ -2097,8 +2110,14 @@ function pageNew(root,q){
       if(!Number.isFinite(freeShippingThreshold)){showAt(gfsEl,'免運門檻請填 0–1,000,000 的整數，或留白',gfsEl.closest('.fld-ship'));return;}
       if(gfsEl.value.trim()!==String(freeShippingThreshold)&&freeShippingThreshold>0)gfsEl.value=String(freeShippingThreshold);
       var audience;try{audience=audiencePicker.value();}catch(error){er(error.message);return;}
+      // 2026-12-09 使用者選「真的轉讓」：負責人選別的會員＝建好後整團交給他。一般會員交出去就不能管理，先確認
+      var handUid=owners.uid(),handOff=!!(handUid&&userId()&&handUid!==userId());
       busy=true;gs.disabled=true;syncStatus();
-      DB.get('shops/'+selected).then(function(latest){
+      var CANCEL={cancelled:true};
+      (handOff&&!adminUser()?ask({title:'建立後交給 '+owner+' 管理？',body:'這團會出現在 '+owner+' 的「我開的團」，由他管理（改設定、截止、收款、刪團），你之後不能管理這團。只想寫他的名字、自己管理的話，負責人請選自己。',okText:'建立並交給他',cancelText:'先不要'}):Promise.resolve(true)).then(function(ok){
+        if(!ok)throw CANCEL;
+        return DB.get('shops/'+selected);
+      }).then(function(latest){
         if(!alive)return;
         if(latest)shops[selected]=latest;else delete shops[selected];
         syncShopOptions();
@@ -2117,11 +2136,20 @@ function pageNew(root,q){
         if(freeShippingThreshold)g.freeShippingThreshold=freeShippingThreshold;
         g.audience=audience.audience;g.participants=audience.participants;
         if(userId())g.ownerUserId=userId();
-        return DB.updateGroupAccess(gid,null,g).then(function(){
+        return DB.updateGroupAccess(gid,null,g).then(function(created){
           LS.set(K.owner,owner);addMyGroup(gid);
-          if(alive){toast('團已建立');location.hash='#/g/'+gid+'/admin?new=1';}
+          if(!handOff){if(alive){toast('團已建立');location.hash='#/g/'+gid+'/admin?new=1';}return;}
+          return DB.updateGroupAccess(gid,created,{ownerUserId:handUid}).then(function(){
+            if(!alive)return;
+            toast('團已建立，已交給 '+owner);
+            location.hash=adminUser()?'#/g/'+gid+'/admin?new=1':'#/g/'+gid;
+          },function(){
+            if(!alive)return;
+            toast('團已建立，但沒能交給 '+owner+'，請到團管理「設定」重新儲存負責人',true);
+            location.hash='#/g/'+gid+'/admin?new=1';
+          });
         });
-      }).catch(function(error){if(alive)er(error&&error.message?error.message:'建立團購未成功，請稍後重試。');}).finally(function(){busy=false;gs.disabled=false;if(alive)syncStatus();});
+      }).catch(function(error){if(error===CANCEL)return;if(alive)er(error&&error.message?error.message:'建立團購未成功，請稍後重試。');}).finally(function(){busy=false;gs.disabled=false;if(alive)syncStatus();});
     });
   }
   var off=DB.on('shops',function(v){shops=v||{};if(!built)build();else syncShopOptions();});
@@ -2843,7 +2871,7 @@ function pageAdmin(root,gid,q){
     $('#tx').addEventListener('click',function(e){var b=e.target.closest('button[data-t]');if(!b)return;if(window.LunchAdminOrderEditor)window.LunchAdminOrderEditor.close();tab=b.getAttribute('data-t');if(peopleController){peopleController.destroy();peopleController=null;}setBuilt=false;draw();});
     $('#body').addEventListener('click',bodyClick);
     $('#body').addEventListener('submit',adjustmentSubmit);
-    $('#body').addEventListener('change',saveCollectionReceiver);
+    $('#body').addEventListener('click',pickCollectionReceiver);
     $('#body').addEventListener('input',summaryInput);
     $('#body').addEventListener('change',summaryInput);
   }
@@ -2877,35 +2905,65 @@ function pageAdmin(root,gid,q){
     liveOrders(orders).forEach(function(o){gotNow+=payState(group,o.id,o,beforeBills[o.id],paid[o.id]).recv;});
     ask({title:'儲存運費與折扣？',body:moved.length?'儲存後，每個人要付的金額會重新計算。'+(gotNow>0?'已收的 '+money(gotNow)+' 不會被清掉；':'')+'金額有變的人會標「需補收」或「需退」。':'儲存後，每個人要付的金額不會變。',okText:'儲存',cancelText:'先不要'}).then(function(ok){if(!ok||!adminMounted())return;if(!groupClosed(group))throw new Error('團購已重新開放，請先截止');if(a.discount>settlement(orders,group).base)throw new Error('訂單金額已改變，請重新設定折扣');var patch={};patch['groups/'+gid+'/adjustment']=a;moved.forEach(function(id){var o=orders[id];if(!o||o.cancelled||isCollectionPayer(group,o,id))return;var v=receivedAmount(group,id,o,beforeBills[id],paid[id]);if(collectedSnap(group,id)!==v)patch['groups/'+gid+'/collected/'+id]=v;});return DB.update('',patch).then(function(){toast('運費與折扣已儲存');});}).catch(fail);
   }
-  function receiverHtml(){
+  // 2026-12-09 轉讓開團時，收款人不要偷偷換人：沒指定整團收款人時，收款人預設是開團人（collectionReceiver 的退路），
+  // 已經有人點餐就把原開團人寫死；還沒人點餐就不動（之後預設跟著新負責人）。回傳 {patch, name}。
+  function keepReceiverPatch(oldUid){
+    var out={patch:{},name:''},base='groups/'+gid,live=liveOrders(orders);
+    if(!oldUid||group.collectionReceiverUid||!live.length||!Object.prototype.hasOwnProperty.call(receivers,oldUid))return out;
+    var mixed=live.some(function(o){return collectionReceiver(group,o.id)!==oldUid;});
+    if(!mixed)out.patch[base+'/collectionReceiverUid']=oldUid;
+    live.forEach(function(o){if(!(group.collectors&&group.collectors[o.id]))out.patch[base+'/collectors/'+o.id]=oldUid;});
+    if(mixed)out.mixed=true;else out.name=receivers[oldUid]&&receivers[oldUid].name||'';
+    return out;
+  }
+  // 目前「交給」的人：有整團收款人就用它；沒有、而且也沒有舊的逐筆指定時＝開團人
+  function receiverId(){
     var id=group.collectionReceiverUid||'';
     var hasLegacyAssignments=liveOrders(orders).some(function(order){
       return collectionReceiver(group,order.id)!==(group.ownerUserId||'');
     });
     if(!id&&!hasLegacyAssignments)id=group.ownerUserId||'';
-    var options=Object.entries(receivers).filter(function(entry){
-      return /^[A-Za-z0-9_-]{1,160}$/.test(entry[0])&&entry[1]&&entry[1].name;
+    return id;
+  }
+  function receiverOptions(){
+    return Object.entries(receivers).filter(function(entry){
+      return /^[A-Za-z0-9_-]{1,160}$/.test(entry[0])&&entry[1]&&typeof entry[1].name==='string'&&entry[1].name.trim();
     });
+  }
+  // 2026-12-09 使用者：「交給」的繳錢人選要像「換人」（轉讓訂單）那樣用頭貼格子選 → 原生下拉換成按鈕，點了開 LunchPersonPicker
+  function receiverHtml(){
+    var id=receiverId(),options=receiverOptions();
     var current=options.find(function(entry){return entry[0]===id;});
     var fallback=id===group.ownerUserId?group.owner:'目前收款人';
     var avatar=current?memberAvSlot(id,current[1].name,'receiver-av'):(id?memberAvSlot(id,fallback,'receiver-av'):'');
-    var placeholder='<option disabled value=""'+(!id?' selected':'')+'>選擇收款人</option>';
-    if(id&&!current)placeholder+='<option disabled value="'+esc(id)+'" selected>'+esc(fallback)+'</option>';
-
+    var shown=current?current[1].name:(id?fallback:'請選擇');
     return '<div class="num collection-receiver"><label for="collectionReceiver">交給</label>'+
       '<div class="collection-receiver-field">'+avatar+
-      '<span class="collection-receiver-name" aria-hidden="true">'+esc(current?current[1].name:(id?fallback:'請選擇'))+'</span>'+
-      '<select id="collectionReceiver" data-group-receiver aria-label="整團收款人"'+(!receiverReady||!ordersReady||receiverSaving?' disabled':'')+'>'+
-      placeholder+options.map(function(entry){
-        return '<option value="'+esc(entry[0])+'"'+(entry[0]===id?' selected':'')+'>'+esc(entry[1].name)+'</option>';
-      }).join('')+'</select></div></div>';
+      '<span class="collection-receiver-name" aria-hidden="true">'+esc(shown)+'</span>'+
+      '<button type="button" id="collectionReceiver" class="collection-receiver-pick" data-group-receiver aria-haspopup="dialog" aria-label="整團收款人：'+esc(shown)+'，點選更換"'+(!receiverReady||!ordersReady||receiverSaving?' disabled':'')+'></button>'+
+      '</div></div>';
   }
-  function saveCollectionReceiver(event){
-    var select=event.target.closest('[data-group-receiver]');
-    if(!select||receiverSaving||!receiverReady||!ordersReady||!adminMounted()||!allowed())return;
-    var uid=select.value;
+  function pickCollectionReceiver(event){
+    var btn=event.target.closest('[data-group-receiver]');
+    if(!btn||btn.disabled||receiverSaving||!receiverReady||!ordersReady||!adminMounted()||!allowed())return;
+    if(!window.LunchPersonPicker){toast('選人視窗還在載入，請稍後再試',true);return;}
+    var id=receiverId();
+    var list=receiverOptions().map(function(entry){
+      return [entry[0],{name:entry[1].name.trim(),department:String(entry[1].department||'').trim()},''];
+    }).sort(function(a,b){return (a[1].department+a[1].name).localeCompare(b[1].department+b[1].name,'zh-Hant');});
+    if(!list.length){toast('目前沒有可選的會員',true);return;}
+    var cur=list.find(function(entry){return entry[0]===id;});
+    window.LunchPersonPicker.choose(list,{
+      title:'更換收款人',
+      intro:cur?'目前收款人為 '+cur[1].name+(cur[1].department?'（'+cur[1].department+'）':'')+'。':'目前還沒有指定整團收款人。',
+      heading:'選擇收款人',okText:'確定',current:cur?id:''
+    }).then(function(uid){if(uid&&uid!==receiverId())saveCollectionReceiver(uid);});
+  }
+  function saveCollectionReceiver(uid){
+    if(receiverSaving||!receiverReady||!ordersReady||!adminMounted()||!allowed())return;
     if(!/^[A-Za-z0-9_-]{1,160}$/.test(uid)||!Object.prototype.hasOwnProperty.call(receivers,uid))return;
-    receiverSaving=true;select.disabled=true;
+    receiverSaving=true;
+    var btn=$('#collectionReceiver');if(btn)btn.disabled=true;
     var base='groups/'+gid,patch={};
     patch[base+'/collectionReceiverUid']=uid;
     liveOrders(orders).forEach(function(order){patch[base+'/collectors/'+order.id]=uid;});
@@ -3140,7 +3198,7 @@ function pageAdmin(root,gid,q){
   }
   function syncGroupSettings(){
     syncSettingInput($('#stl'),String(group.title||''));
-    if(ownerCtl)ownerCtl.setBase(String(group.owner||''));
+    if(ownerCtl)ownerCtl.setBase(String(group.owner||''),String(group.ownerUserId||''));
     syncSettingInput($('#sfs'),String(group.freeShippingThreshold||''));
     var date=$('#sdd'),time=$('#sdt');
     if(date.value===date.defaultValue&&time.value===time.defaultValue){
@@ -3294,7 +3352,7 @@ function pageAdmin(root,gid,q){
       if(!setBuilt){
         if(peopleController)peopleController.destroy();
         body.innerHTML=setHtml();
-        ownerCtl=ownerPicker($('#sowSel'),$('#sow'),String(group.owner||''));ownerCtl.fill(receivers);
+        ownerCtl=ownerPicker($('#sowSel'),$('#sow'),String(group.owner||''),null,String(group.ownerUserId||''));ownerCtl.fill(receivers);
         peopleController=window.LunchParticipants.management($('#peopleView'),group,orders,gid,openRoster,{hideProgress:true,label:'參加名單'});
         openRoster=false;
         setBuilt=true;
@@ -3307,7 +3365,29 @@ function pageAdmin(root,gid,q){
           if(isNaN(dl)){er('請選好截止日期與時間');return;}
           var freeShippingThreshold=parseFreeShippingThreshold($('#sfs').value);
           if(!Number.isFinite(freeShippingThreshold)){er('免運門檻請填 0–1,000,000 的整數，或留白');$('#sfs').focus();return;}
-          DB.updateGroupAccess(gid,group,{title:title,owner:owner,deadline:dl,freeShippingThreshold:freeShippingThreshold}).then(function(){if(ctl===ownerCtl)ctl.saved(owner);toast('設定已儲存');}).catch(fail);
+          var change={title:title,owner:owner,deadline:dl,freeShippingThreshold:freeShippingThreshold};
+          var newUid=ctl?ctl.uid():'',oldUid=String(group.ownerUserId||'');
+          if(!newUid||newUid===oldUid){
+            DB.updateGroupAccess(gid,group,change).then(function(){if(ctl===ownerCtl)ctl.saved(owner,oldUid);toast('設定已儲存');}).catch(fail);
+            return;
+          }
+          // 2026-12-09 使用者選「真的轉讓」：換負責人＝整團交給他（出現在他的「我開的團」、由他管理）
+          if(!receiverReady||!ordersReady){er('會員名單或訂單還在載入，請稍後再按儲存');return;}
+          if(!Object.prototype.hasOwnProperty.call(receivers,newUid)){er('找不到這位會員，請重新選擇負責人');return;}
+          var keep=keepReceiverPatch(oldUid),keepName=keep.name,keepNote=keepName?'已經有人點餐，收款人維持 '+keepName+'，要換可到「收錢」分頁的「交給」。':(keep.mixed?'已點餐的訂單收款人不變。':'');
+          ask({title:'把這團轉讓給 '+owner+'？',
+            body:'轉讓後這團會出現在 '+owner+' 的「我開的團」，由他管理（改設定、截止、收款、刪團）'+(adminUser()?'；你是管理員，仍可管理。':'；你之後就不能再管理這團。')+
+              keepNote,
+            okText:'轉讓',cancelText:'先不要'}).then(function(ok){
+            if(!ok||!adminMounted()||!allowed())return;
+            if(String(group.ownerUserId||'')!==oldUid)throw new Error('負責人剛被其他人更改，請重新確認後再儲存');
+            change.ownerUserId=newUid;
+            return DB.updateGroupAccess(gid,group,change,keepReceiverPatch(oldUid).patch).then(function(){
+              if(ctl===ownerCtl)ctl.saved(owner,newUid);
+              toast('已把這團轉讓給 '+owner);
+              if(!adminUser())location.hash='#/g/'+gid;
+            });
+          }).catch(fail);
         });
       }
       if(peopleController)peopleController.update(group,orders);
@@ -3374,7 +3454,7 @@ if(!window.LUNCH_DEFER_BOOT&&parseHash().parts[0]!=='my-groups')route();
 <script src="happy-rain.js?v=20261119faces1"></script>
 <script src="interface.js?v=20261204fix2"></script>
 <script src="participants.js?v=20261126settings2"></script>
-<script src="order-assignment.js?v=20261207receiver"></script>
+<script src="order-assignment.js?v=20261209transfer"></script>
 <script src="admin-order-editor.js?v=20261207drink"></script>
 <script src="pay.js?v=20261204fix2"></script>
 <script src="mascot.js?v=20261119refined3"></script>

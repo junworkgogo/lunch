@@ -115,14 +115,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Noto
   border-radius:7px;color:var(--text);
 }
 .collection-receiver-field::after{content:"";flex:none;width:6px;height:6px;margin-left:auto;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg)}
-.collection-receiver-field:has(select:enabled):hover{background:#fafafa}
+.collection-receiver-field:has(select:enabled):hover,.collection-receiver-field:has(.collection-receiver-pick:enabled):hover{background:#fafafa}
 .collection-receiver-field:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 .collection-receiver-field .receiver-av{display:inline-flex;flex:none}
 .collection-receiver-field .receiver-av .member-avatar,.collection-receiver-field .receiver-av .av{width:24px;height:24px;font-size:13px}
 .collection-receiver-field .collection-receiver-name{min-width:0;color:var(--text);font-size:14px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}
-.collection-receiver-field select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
-.collection-receiver-field select:disabled{cursor:default}
-.collection-receiver-field:has(select:disabled){opacity:.65}
+/* 2026-12-09「交給」改成按鈕開頭貼選人視窗（跟轉讓訂單同一個），按鈕透明蓋滿整格 */
+.collection-receiver-field select,.collection-receiver-field .collection-receiver-pick{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;background:none;opacity:0;cursor:pointer;font-size:16px}
+.collection-receiver-field select:disabled,.collection-receiver-field .collection-receiver-pick:disabled{cursor:default}
+.collection-receiver-field:has(select:disabled),.collection-receiver-field:has(.collection-receiver-pick:disabled){opacity:.65}
 
 @media(max-width:600px){
   .finance-trio{gap:5px;margin-bottom:8px}

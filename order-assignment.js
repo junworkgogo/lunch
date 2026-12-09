@@ -43,22 +43,29 @@
       (reason ? '<span class="order-transfer-blocked">' + A.esc(reason) + '</span>' : '') + '</button>';
   }
 
-  function choose(members, current) {
+  // 2026-12-09 頭貼選人視窗共用：轉讓訂單與團管理「交給」（收款人）都走這一份（LunchPersonPicker.choose）。
+  // opts：title／intro／heading／okText；current＝目前那位的 uid（先選好；選回同一位時確認鈕不能按）
+  function choose(members, opts) {
+    opts = opts || {};
     return new Promise(function (resolve) {
       var overlay = document.createElement('div');
       var previous = document.activeElement;
       overlay.className = 'modal-ov';
       overlay.innerHTML = '<form class="modal order-transfer-dialog" role="dialog" aria-modal="true" aria-labelledby="orderTransferTitle">' +
-        '<h2 id="orderTransferTitle">轉讓訂單</h2><p>目前訂購人為 ' + A.esc(displayName(current)) + '。</p>' +
-        '<h3 id="orderTransferChoices">選擇新訂購人</h3><div class="order-transfer-options" role="group" aria-labelledby="orderTransferChoices">' +
+        '<h2 id="orderTransferTitle">' + A.esc(opts.title || '選擇會員') + '</h2>' + (opts.intro ? '<p>' + A.esc(opts.intro) + '</p>' : '') +
+        '<h3 id="orderTransferChoices">' + A.esc(opts.heading || '選擇會員') + '</h3><div class="order-transfer-options" role="group" aria-labelledby="orderTransferChoices">' +
         members.map(memberCard).join('') + '</div><div class="modal-actions">' +
         '<button type="button" class="btn" data-transfer-cancel>取消</button>' +
-        '<button type="submit" class="btn primary" disabled>下一步</button></div></form>';
+        '<button type="submit" class="btn primary" disabled>' + A.esc(opts.okText || '下一步') + '</button></div></form>';
       var form = overlay.querySelector('form'), next = form.querySelector('button[type="submit"]');
       var choices = form.querySelector('.order-transfer-options');
       var first = choices.querySelector('.order-transfer-person:not(:disabled)');
       var cancel = form.querySelector('[data-transfer-cancel]');
       var selected = null;
+      if (opts.current) {
+        selected = Array.prototype.filter.call(choices.querySelectorAll('.order-transfer-person:not(:disabled)'), function (card) { return card.value === opts.current; })[0] || null;
+        if (selected) selected.setAttribute('aria-pressed', 'true');
+      }
       var overflow = document.body.style.overflow;
       document.body.appendChild(overlay);
       document.body.style.overflow = 'hidden';
@@ -91,11 +98,12 @@
         if (selected) selected.setAttribute('aria-pressed', 'false');
         selected = card;
         selected.setAttribute('aria-pressed', 'true');
-        next.disabled = false;
+        next.disabled = !!opts.current && card.value === opts.current;
       });
-      form.addEventListener('submit', function (event) { event.preventDefault(); if (selected) finish(selected.value); });
+      form.addEventListener('submit', function (event) { event.preventDefault(); if (selected && !next.disabled) finish(selected.value); });
       cancel.addEventListener('click', cancelChoice);
-      first.focus();
+      (selected || first).focus();
+      if (selected && selected.scrollIntoView) selected.scrollIntoView({ block: 'nearest' });
     });
   }
 
@@ -129,7 +137,7 @@
     }
     busy = true;
     try {
-      var recipient = await choose(choices, options.order);
+      var recipient = await choose(choices, { title: '轉讓訂單', intro: '目前訂購人為 ' + displayName(options.order) + '。', heading: '選擇新訂購人', okText: '下一步' });
       if (!recipient || !options.active()) return;
       var groupPath = 'groups/' + options.gid, orderPath = 'orders/' + options.gid + '/' + options.oid;
       var selection = await Promise.all([A.DB.get(groupPath), A.DB.get(orderPath), A.DB.get('members/' + recipient)]);
@@ -190,4 +198,5 @@
   }
 
   window.LunchOrderTransfer = { open: open };
+  window.LunchPersonPicker = { choose: choose, card: memberCard };
 })();
