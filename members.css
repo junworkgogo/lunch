@@ -22,6 +22,7 @@
 .member-password label{display:block;margin:14px 0 0;font-size:13px}
 .member-password label input{margin-top:6px;font-size:16px}
 .member-password .pass-hint{margin:6px 0 0;font-size:12px;line-height:1.55;color:#666}
+.pass-dlg .pass-hint{margin:-4px 0 10px;font-size:12px;line-height:1.55;color:#666;text-align:left}
 .member-password .member-status{margin:12px 0 0}
 .member-password .actions{margin-top:14px}
 .member-password .actions .btn{min-height:36px}

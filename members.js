@@ -34,8 +34,12 @@
   // 2026-11-25 使用者畫的專屬頭貼（橘底線稿）：依姓名對應，只出現在「本人」的頭貼選單；選了才把圖存進自己的 avatarImage。
   // 新增一位：assets/ 放 160×160 webp，下面 map 加一行；要當他的預設頭貼，另外把圖寫進他的 members／memberAvatars（見專案 CLAUDE.md）。
   function memberPhotoByName(name) { var n=String(name||'').trim().toLowerCase().replace(/\s+/g,' ');var map={'江':'jiang','毛子':'maozi','eason':'eason','eason liu':'eason','eason（哥）':'eason','eason(哥)':'eason','哥':'eason'};var key=map[n]||(isJunDoodle(n)?'jun':'');return key?'./assets/'+key+'.webp?v=20261125own1':''; }
+  // 2026-12-10 專屬頭貼選單改認帳號（uid）：以前看名字，Google 名字是 Jun 開頭的新帳號也看得到 Jun 的頭貼（使用者回報）。
+  // uid 來源：江／毛子／Eason＝.claude/own-avatar-backfill-改前快照-20261125.json；Jun＝登入頁頭像名單裡名字「Jun」那位。新增一位＝這裡加一行。
+  var OWN_AVATAR_UID={'hAj5Ki44tmR4450AqxA1i0d5gIo1':'jun','P7VoNXevvJUp4u85H1TQp8hbZcf2':'jiang','qqnpxTPLLgQ4ejwBRSe3hQjXR923':'maozi','Eti4l6BJTfWQgTA4qvTTV9a0Mno1':'eason'};
+  function ownPhotoFor(u) { var key=u&&!u.demo&&OWN_AVATAR_UID[u.uid];return key?'./assets/'+key+'.webp?v=20261125own1':''; }
   var ownAvatarCache={};
-  function ownAvatarData(name) { var src=memberPhotoByName(name);if(!src)return Promise.resolve('');if(!ownAvatarCache[src])ownAvatarCache[src]=fetch(src).then(function(r){if(!r.ok)throw new Error('專屬頭貼載入失敗');return r.arrayBuffer();}).then(function(buf){var b=new Uint8Array(buf),s='';for(var i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return 'data:image/webp;base64,'+btoa(s);}).catch(function(e){delete ownAvatarCache[src];throw e;});return ownAvatarCache[src]; }
+  function ownAvatarData(u) { var src=ownPhotoFor(u);if(!src)return Promise.resolve('');if(!ownAvatarCache[src])ownAvatarCache[src]=fetch(src).then(function(r){if(!r.ok)throw new Error('專屬頭貼載入失敗');return r.arrayBuffer();}).then(function(buf){var b=new Uint8Array(buf),s='';for(var i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return 'data:image/webp;base64,'+btoa(s);}).catch(function(e){delete ownAvatarCache[src];throw e;});return ownAvatarCache[src]; }
   // Only replace an older fluorescent-green uploaded image. Other user-selected photos remain untouched.
   // Recolor the logged-in Jun's existing fluorescent-green avatar without recreating the artwork.
   function isJunDoodle(name) { return /^jun(?:$|[\s(（]|胖達)/i.test(String(name||'').trim()); }
@@ -90,6 +94,10 @@
   // ===== 2026-12-09 FOODJUN 密碼登入（第二種登入；同一個 uid，舊訂單都在）=====
   // 伺服器端：relay/api/pass.js。登入成功拿到 custom token，再交給 signInWithCustomToken，之後流程同 Google 登入。
   var PASS_API = 'https://lunch-relay.vercel.app/api/pass', PASS_MUST = 'lunch_pw_must_change', mustOpen = false;
+  // 2026-12-10 使用者：登入後還沒設 FOODJUN 密碼的人一律跳出關不掉的視窗要求設定。PASS_HAS＋uid＝這台確認過已設定，之後不再問伺服器
+  var PASS_HAS = 'lunch_pw_has_', setupBusy = '', PASS_HINT = '至少 6 個字（最多 64），不限英文數字，中文、符號、空格都能用，沒有禁用字；英文大小寫要一致。';
+  function passHasMark(uid) { try { if (uid) localStorage.setItem(PASS_HAS + uid, '1'); } catch (ignore) {} }
+  function passHasKnown(uid) { try { return localStorage.getItem(PASS_HAS + uid) === '1'; } catch (ignore) { return false; } }
   function passCall(body, idToken) {
     var ctl = typeof AbortController === 'function' ? new AbortController() : null;
     var timer = setTimeout(function() { if (ctl) ctl.abort(); }, 15000);
@@ -191,12 +199,15 @@
     });
   }
   // 強制改密碼：臨時密碼登入後，不能按外面關掉
-  function mustChangeDialog(uid) {
-    var dlg = passOverlay('<h2 id="passDlgT">請設定你自己的 FOODJUN 密碼</h2><p class="pass-lead">你剛用管理員給的臨時密碼登入，請改成只有你知道的密碼（6～64 個字）。</p>' +
-      '<label class="pass-field"><span class="pass-label">新密碼</span><input type="password" name="pw1" autocomplete="new-password" maxlength="64"></label>' +
+  // setup＝還沒設過密碼（Google 登入的新舊帳號）；沒給＝管理員臨時密碼登入後強制改
+  function mustChangeDialog(uid, setup) {
+    var head = setup ? '<h2 id="passDlgT">設定你的 FOODJUN 專屬密碼</h2><p class="pass-lead">以防走失，請設定一組這個網站專用的密碼 ٩(ˊᗜˋ*)و 之後忘了 Google 信箱或密碼，也能點頭像＋這組密碼登入；連這組都忘了，請通知管理員幫你解鎖，別慌！</p>'
+      : '<h2 id="passDlgT">請設定你自己的 FOODJUN 密碼</h2><p class="pass-lead">你剛用管理員給的臨時密碼登入，請改成只有你知道的密碼（6～64 個字）。</p>';
+    var dlg = passOverlay(head +
+      '<label class="pass-field"><span class="pass-label">新密碼</span><input type="password" name="pw1" autocomplete="new-password" maxlength="64" aria-describedby="passDlgHint"></label><p class="pass-hint" id="passDlgHint">' + PASS_HINT + '</p>' +
       '<label class="pass-field"><span class="pass-label">再輸入一次</span><input type="password" name="pw2" autocomplete="new-password" maxlength="64"></label>' +
       '<p class="member-status" data-pass-err role="alert" hidden></p>' +
-      '<div class="modal-actions"><button type="button" class="btn" data-pass-logout>登出</button><button type="submit" class="btn primary">儲存</button></div>', true, function() { mustOpen = false; });
+      '<div class="modal-actions"><button type="button" class="btn" data-pass-logout>登出</button><button type="submit" class="btn primary">' + (setup ? '儲存密碼' : '儲存') + '</button></div>', true, function() { mustOpen = false; });
     var form = dlg.form, err = form.querySelector('[data-pass-err]'), submit = form.querySelector('[type=submit]'), busy = false;
     form.querySelector('[data-pass-logout]').onclick = function() { if (busy) return; dlg.close(); if (auth) auth.signOut().catch(function() { A.toast('登出未成功，請稍後重試'); }); };
     var off = function() { if (!verified || verified.uid !== uid) { window.removeEventListener('lunch:userchange', off); dlg.close(); } };
@@ -208,15 +219,28 @@
       busy = true; submit.disabled = true; passMsg(err, '');
       passToken().then(function(t) { return passCall({op: 'set', password: form.elements.pw1.value}, t); }).then(function() {
         try { sessionStorage.removeItem(PASS_MUST); } catch (ignore) {}
-        window.removeEventListener('lunch:userchange', off); dlg.close(); A.toast('密碼已更新');
+        passHasMark(uid); window.removeEventListener('lunch:userchange', off); dlg.close(); A.toast(setup ? '密碼設定完成' : '密碼已更新');
       }).catch(function(er) { passMsg(err, (er && er.message) || '沒有儲存成功，請稍後再試。'); busy = false; submit.disabled = false; });
     };
     form.elements.pw1.focus();
   }
   function checkMustChange() {
     var flag = ''; try { flag = sessionStorage.getItem(PASS_MUST) || ''; } catch (ignore) {}
-    if (!verified || verified.needsProfile || verified.demo || !flag || flag !== verified.uid || mustOpen) return;
-    mustOpen = true; mustChangeDialog(verified.uid);
+    if (!verified || verified.needsProfile || verified.demo || mustOpen) return;
+    if (flag && flag === verified.uid) { mustOpen = true; mustChangeDialog(verified.uid); return; }
+    checkPassSetup();
+  }
+  // 還沒設 FOODJUN 密碼 → 關不掉的設定視窗（只能設定或登出）。問伺服器失敗就這次先不擋，下次開站再問
+  function checkPassSetup() {
+    var uid = verified && verified.uid;
+    if (!uid || passHasKnown(uid) || setupBusy === uid) return;
+    setupBusy = uid;
+    passToken().then(function(t) { return passCall({op: 'status'}, t); }).then(function(d) {
+      setupBusy = '';
+      if (d && d.has) { passHasMark(uid); return; }
+      if (!verified || verified.uid !== uid || verified.needsProfile || verified.demo || mustOpen) return;
+      mustOpen = true; mustChangeDialog(uid, true);
+    }).catch(function() { setupBusy = ''; });
   }
   // 我的帳號 →「登入密碼」分頁
   function wirePassword(root) {
@@ -229,6 +253,7 @@
       return passToken().then(function(t) { return passCall({op: 'status'}, t); }).then(function(d) {
         if (!alive()) return;
         if (!d || !d.has) { state.textContent = HOW; return; }
+        passHasMark(uid);
         var when = passDate(d.setAt);
         state.textContent = d.mustChange ? '這是管理員給的臨時密碼，請改成你自己的' : '已設定' + (when ? '（' + when + ' 更新）' : '');
       }).catch(function() { if (alive()) state.textContent = '目前查不到密碼狀態'; });
@@ -242,7 +267,7 @@
         if (!alive()) return;
         f.elements.pw1.value = ''; f.elements.pw2.value = '';
         try { sessionStorage.removeItem(PASS_MUST); } catch (ignore) {}
-        A.toast('密碼已儲存'); return load();
+        passHasMark(uid); A.toast('密碼已儲存'); return load();
       }).catch(function(er) { if (alive()) passMsg(err, (er && er.message) || '沒有儲存成功，請稍後再試。'); }).finally(function() { busy = false; if (submit.isConnected) submit.disabled = false; });
     };
     ['pw1', 'pw2'].forEach(function(n) { f.elements[n].oninput = function() { passMsg(err, ''); }; });
@@ -332,7 +357,7 @@
     });
   }
   function profileView(root) {
-    var u = verified, firstSetup = !!u.needsProfile, avatarImage=u.avatarImage||'', imageBusy=false,imageJob=0,savingProfile=false,ownSrc=memberPhotoByName(u.name),ownUrl='',avatarTouched=false;
+    var u = verified, firstSetup = !!u.needsProfile, avatarImage=u.avatarImage||'', imageBusy=false,imageJob=0,savingProfile=false,ownSrc=ownPhotoFor(u),ownUrl='',avatarTouched=false;
     root.innerHTML = shell('我的帳號',
       '<div class="member-dashboard"><section class="member-profile">'+
       '<button type="button" class="member-avatar-edit" data-edit-avatar aria-label="修改自己的頭貼"><span data-profile-avatar>'+avatar(u, 'member-avatar-large')+'</span><span class="member-avatar-edit-caption">更換頭貼 ✎</span></button><hr class="member-sep" aria-hidden="true">'+
@@ -369,7 +394,7 @@
       '<button type="button" class="btn pm-add" data-pm-add hidden>＋ 新增付款方式</button>'+
       '<p class="payinfo-status" data-pay-status role="status" aria-live="polite" hidden></p></form>'+
       (u.demo?'':'<form class="member-editor member-password" data-password novalidate><h2>登入密碼</h2><p class="member-muted" data-pass-state>正在確認密碼狀態…</p>'+
-      '<label>新密碼<input type="password" name="pw1" autocomplete="new-password" maxlength="64" aria-describedby="passHint"></label><p class="pass-hint" id="passHint">至少 6 個字（最多 64），不限英文數字，中文、符號、空格都能用，沒有禁用字；英文大小寫要一致。</p><label>再輸入一次<input type="password" name="pw2" autocomplete="new-password" maxlength="64"></label>'+
+      '<label>新密碼<input type="password" name="pw1" autocomplete="new-password" maxlength="64" aria-describedby="passHint"></label><p class="pass-hint" id="passHint">'+PASS_HINT+'</p><label>再輸入一次<input type="password" name="pw2" autocomplete="new-password" maxlength="64"></label>'+
       '<p class="member-status" data-pass-err role="alert" hidden></p><div class="actions"><button class="btn primary" type="submit">儲存密碼</button></div></form>')+'</div>');
     var form = root.querySelector('[data-profile]');
     root.querySelector('[data-logout]').onclick = function() { A.ask({title:'確定要登出嗎？',okText:'登出',cancelText:'取消'}).then(function(ok){ if(ok!==true)return; doLogout(); }); };
@@ -389,7 +414,7 @@
     root.querySelector('[data-edit-name]').onclick=function(){openProfile(true);};
     if(firstSetup)openProfile(true);
     // 專屬頭貼：目前存的就是這張時，選單預設勾它（不是勾內建編號）
-    if(ownSrc)ownAvatarData(u.name).then(function(url){ownUrl=url;if(!form.isConnected||u.avatarImage!==url)return;form.querySelectorAll('input[name="avatar"]').forEach(function(r){r.defaultChecked=r.value==='own';if(!avatarTouched)r.checked=r.defaultChecked;});}).catch(function(){});
+    if(ownSrc)ownAvatarData(u).then(function(url){ownUrl=url;if(!form.isConnected||u.avatarImage!==url)return;form.querySelectorAll('input[name="avatar"]').forEach(function(r){r.defaultChecked=r.value==='own';if(!avatarTouched)r.checked=r.defaultChecked;});}).catch(function(){});
     function previewChanges(){
       var selected=form.querySelector('input[name="avatar"]:checked');
       var index=selected&&selected.value!=='own' ? Number(selected.value) : 0;
@@ -415,7 +440,7 @@
         if(radio.value==='own'){
           if(ownUrl){avatarImage=ownUrl;status.textContent='已選專屬頭貼，按儲存才會更換';previewChanges();return;}
           avatarImage='';status.textContent='正在載入專屬頭貼…';
-          ownAvatarData(u.name).then(function(url){ownUrl=url;if(!form.isConnected||!radio.checked)return;avatarImage=url;status.textContent='已選專屬頭貼，按儲存才會更換';previewChanges();}).catch(function(){if(form.isConnected&&radio.checked)status.textContent='專屬頭貼載入失敗，請重新整理再試';});
+          ownAvatarData(u).then(function(url){ownUrl=url;if(!form.isConnected||!radio.checked)return;avatarImage=url;status.textContent='已選專屬頭貼，按儲存才會更換';previewChanges();}).catch(function(){if(form.isConnected&&radio.checked)status.textContent='專屬頭貼載入失敗，請重新整理再試';});
           return;
         }
         avatarImage='';status.textContent='已選內建頭貼，儲存後移除舊照片';previewChanges();});
