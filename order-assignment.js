@@ -29,15 +29,16 @@
     return '';
   }
 
-  function memberCard(entry) {
+  function memberCard(entry, opts) {
     var uid = entry[0], profile = entry[1], reason = entry[2] || '';
     var memberAvatars = window.LunchMembers;
-    var fallback = memberAvatars && memberAvatars.avatarHtml ?
+    var custom = opts && typeof opts.avatar === 'function' ? opts.avatar(entry) : '';
+    var fallback = custom ? '' : memberAvatars && memberAvatars.avatarHtml ?
       '<span class="order-transfer-avatar-default">' + memberAvatars.avatarHtml({ name: profile.name }) + '</span>' : '';
     return '<button type="button" class="order-transfer-person' + (reason ? ' is-blocked' : '') + '" value="' + A.esc(uid) + '" aria-pressed="false"' +
       (reason ? ' disabled' : '') + '>' +
-      '<span class="order-transfer-avatar" aria-hidden="true">' + A.memberAvSlot(uid, profile.name, 'order-transfer-avatar-slot') +
-      fallback + '<span class="order-transfer-check">✓</span></span>' +
+      '<span class="order-transfer-avatar" aria-hidden="true">' + (custom ? '<span class="order-transfer-avatar-default">' + custom + '</span>' : A.memberAvSlot(uid, profile.name, 'order-transfer-avatar-slot') +
+      fallback) + '<span class="order-transfer-check">✓</span></span>' +
       '<span class="order-transfer-name">' + A.esc(profile.name) + '</span>' +
       '<span class="order-transfer-department">' + A.esc(profile.department) + '</span>' +
       (reason ? '<span class="order-transfer-blocked">' + A.esc(reason) + '</span>' : '') + '</button>';
@@ -54,7 +55,7 @@
       overlay.innerHTML = '<form class="modal order-transfer-dialog" role="dialog" aria-modal="true" aria-labelledby="orderTransferTitle">' +
         '<h2 id="orderTransferTitle">' + A.esc(opts.title || '選擇會員') + '</h2>' + (opts.intro ? '<p>' + A.esc(opts.intro) + '</p>' : '') +
         '<h3 id="orderTransferChoices">' + A.esc(opts.heading || '選擇會員') + '</h3><div class="order-transfer-options" role="group" aria-labelledby="orderTransferChoices">' +
-        members.map(memberCard).join('') + '</div><div class="modal-actions">' +
+        members.map(function (entry) { return memberCard(entry, opts); }).join('') + '</div><div class="modal-actions">' +
         '<button type="button" class="btn" data-transfer-cancel>取消</button>' +
         '<button type="submit" class="btn primary" disabled>' + A.esc(opts.okText || '下一步') + '</button></div></form>';
       var form = overlay.querySelector('form'), next = form.querySelector('button[type="submit"]');

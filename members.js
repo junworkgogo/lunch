@@ -87,17 +87,212 @@
   function messageBox() { return '<p class="member-status" data-member-status role="status" aria-live="polite" hidden></p>'; }
   function money(n) { return '$' + Math.round(Number(n) || 0).toLocaleString('zh-TW'); }
   function total(o) { return Number(A.orderTotal(o)) || 0; }
+  // ===== 2026-12-09 FOODJUN 密碼登入（第二種登入；同一個 uid，舊訂單都在）=====
+  // 伺服器端：relay/api/pass.js。登入成功拿到 custom token，再交給 signInWithCustomToken，之後流程同 Google 登入。
+  var PASS_API = 'https://lunch-relay.vercel.app/api/pass', PASS_MUST = 'lunch_pw_must_change', mustOpen = false;
+  function passCall(body, idToken) {
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function() { if (ctl) ctl.abort(); }, 15000);
+    var headers = {'Content-Type': 'application/json'};
+    if (idToken) headers.Authorization = 'Bearer ' + idToken;
+    var net = function() { var er = new Error('連不到登入服務，請稍後再試。'); er.network = true; return er; };
+    var timeout = new Promise(function(_, reject) { setTimeout(function() { reject(net()); }, 15500); });
+    var req = fetch(PASS_API, {method: 'POST', headers: headers, body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined}).then(function(r) {
+      return r.text().then(function(txt) {
+        var d = {}; try { d = JSON.parse(txt) || {}; } catch (ignore) {}
+        if (!r.ok) { var er = new Error(d.message || '操作沒有成功，請稍後再試。'); er.status = r.status; er.data = d; throw er; }
+        return d;
+      });
+    }, function() { throw net(); });
+    return Promise.race([req, timeout]).finally(function() { clearTimeout(timer); });
+  }
+  function passToken() {
+    if (!auth || !auth.currentUser) return Promise.reject(new Error('請先登入'));
+    return auth.currentUser.getIdToken();
+  }
+  function passMsg(el, text) { if (!el) return; el.textContent = text || ''; el.hidden = !text; }
+  function passDate(ms) { var d = new Date(Number(ms) || 0); if (!(d.getTime() > 0)) return ''; return d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getDate()).padStart(2, '0'); }
+  function passValidate(a, b) {
+    if (a.length < 6) return '密碼至少要 6 個字。';
+    if (a.length > 64) return '密碼最多 64 個字。';
+    if (a !== b) return '兩次輸入的密碼不一樣。';
+    return '';
+  }
+  // 共用的小視窗：locked＝不能按 Esc／外面關掉；回傳 {form, close}
+  function passOverlay(html, locked, onClose) {
+    var ov = document.createElement('div'), prev = document.activeElement, overflow = document.body.style.overflow;
+    ov.className = 'modal-ov pass-ov';
+    ov.innerHTML = '<form class="modal pass-dlg" role="dialog" aria-modal="true" aria-labelledby="passDlgT" novalidate>' + html + '</form>';
+    var form = ov.querySelector('form'), closed = false, self = {form: form};
+    function key(e) {
+      if (e.key === 'Escape' && !locked) { e.preventDefault(); self.close(); return; }
+      if (e.key !== 'Tab') return;
+      var f = Array.prototype.filter.call(form.querySelectorAll('input,button'), function(x) { return !x.disabled && !x.hidden; });
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (!form.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+      else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+    self.close = function() {
+      if (closed) return; closed = true;
+      document.removeEventListener('keydown', key);
+      ov.remove(); document.body.style.overflow = overflow;
+      if (prev && prev.isConnected && prev.focus && !locked) prev.focus();
+      if (onClose) onClose();
+    };
+    if (!locked) ov.addEventListener('mousedown', function(e) { if (e.target === ov) self.close(); });
+    document.addEventListener('keydown', key);
+    document.body.appendChild(ov); document.body.style.overflow = 'hidden';
+    return self;
+  }
+  // 輸入密碼視窗：伺服器回錯誤時顯示在視窗內；登入成功回傳 {token,mustChange}；取消回傳 null
+  function passwordDialog(person) {
+    return new Promise(function(resolve) {
+      var dlg = passOverlay('<h2 id="passDlgT">輸入 ' + esc(person.name) + ' 的 FOODJUN 密碼</h2>' +
+        '<label class="pass-field"><input type="password" name="pw" autocomplete="current-password" maxlength="64" placeholder="FOODJUN 密碼" aria-label="FOODJUN 密碼"></label>' +
+        '<p class="member-status" data-pass-err role="alert" hidden></p>' +
+        '<div class="modal-actions"><button type="button" class="btn" data-pass-cancel>取消</button><button type="submit" class="btn primary">登入</button></div>', false, function() { resolve(null); });
+      var form = dlg.form, input = form.elements.pw, err = form.querySelector('[data-pass-err]'), submit = form.querySelector('[type=submit]'), cancel = form.querySelector('[data-pass-cancel]'), busy = false;
+      cancel.onclick = function() { if (!busy) dlg.close(); };
+      form.onsubmit = function(e) {
+        e.preventDefault(); if (busy) return;
+        var pw = input.value;
+        if (!pw) { passMsg(err, '請輸入密碼。'); input.focus(); return; }
+        busy = true; submit.disabled = true; passMsg(err, '');
+        passCall({op: 'login', uid: person.uid, password: pw}).then(function(d) {
+          if (!d || !d.token) throw new Error('登入服務回應不完整，請稍後再試。');
+          resolve({token: d.token, mustChange: !!d.mustChange}); dlg.close();
+        }).catch(function(er) {
+          passMsg(err, er && er.network ? '連不到登入服務，請稍後再試或用 Google 登入' : (er && er.message) || '登入沒有成功，請稍後再試。');
+          input.value = ''; busy = false; submit.disabled = false; input.focus();
+        });
+      };
+      input.focus();
+    });
+  }
+  // 登入頁「用 FOODJUN 密碼登入」：名單 → 點頭像 → 輸入密碼。成功回傳 {uid,token,mustChange}
+  function passPickAndLogin() {
+    return passCall({op: 'roster'}).then(function(d) { return (d && d.people) || []; }, function(er) {
+      if (er && er.network) throw new Error('連不到登入服務，請稍後再試或用 Google 登入');
+      throw er;
+    }).then(function(people) {
+      if (!people.length) throw new Error('還沒有人設定 FOODJUN 密碼。請先用 Google 登入，到「我的帳號」→「登入密碼」設定。');
+      people = people.filter(function(p) { return p && typeof p.uid === 'string' && p.name; });
+      people.sort(function(a, b) { return String(a.department || '').localeCompare(String(b.department || ''), 'zh-Hant') || String(a.name).localeCompare(String(b.name), 'zh-Hant'); });
+      var byUid = {};
+      var list = people.map(function(p) { byUid[p.uid] = p; return [p.uid, {name: p.name, department: p.department || ''}, '']; });
+      return window.LunchPersonPicker.choose(list, {title: '用 FOODJUN 密碼登入', intro: '點選你自己的頭像。', heading: '選擇你自己', okText: '下一步',
+        avatar: function(entry) { var p = byUid[entry[0]] || {}; return avatar({name: p.name, avatar: p.avatar, avatarImage: p.avatarImage}); }
+      }).then(function(uid) {
+        if (!uid) return null;
+        return passwordDialog(byUid[uid]).then(function(r) { return r ? {uid: uid, token: r.token, mustChange: r.mustChange} : null; });
+      });
+    });
+  }
+  // 強制改密碼：臨時密碼登入後，不能按外面關掉
+  function mustChangeDialog(uid) {
+    var dlg = passOverlay('<h2 id="passDlgT">請設定你自己的 FOODJUN 密碼</h2><p class="pass-lead">你剛用管理員給的臨時密碼登入，請改成只有你知道的密碼（6～64 個字）。</p>' +
+      '<label class="pass-field"><span class="pass-label">新密碼</span><input type="password" name="pw1" autocomplete="new-password" maxlength="64"></label>' +
+      '<label class="pass-field"><span class="pass-label">再輸入一次</span><input type="password" name="pw2" autocomplete="new-password" maxlength="64"></label>' +
+      '<p class="member-status" data-pass-err role="alert" hidden></p>' +
+      '<div class="modal-actions"><button type="button" class="btn" data-pass-logout>登出</button><button type="submit" class="btn primary">儲存</button></div>', true, function() { mustOpen = false; });
+    var form = dlg.form, err = form.querySelector('[data-pass-err]'), submit = form.querySelector('[type=submit]'), busy = false;
+    form.querySelector('[data-pass-logout]').onclick = function() { if (busy) return; dlg.close(); if (auth) auth.signOut().catch(function() { A.toast('登出未成功，請稍後重試'); }); };
+    var off = function() { if (!verified || verified.uid !== uid) { window.removeEventListener('lunch:userchange', off); dlg.close(); } };
+    window.addEventListener('lunch:userchange', off);
+    form.onsubmit = function(e) {
+      e.preventDefault(); if (busy) return;
+      var bad = passValidate(form.elements.pw1.value, form.elements.pw2.value);
+      if (bad) { passMsg(err, bad); return; }
+      busy = true; submit.disabled = true; passMsg(err, '');
+      passToken().then(function(t) { return passCall({op: 'set', password: form.elements.pw1.value}, t); }).then(function() {
+        try { sessionStorage.removeItem(PASS_MUST); } catch (ignore) {}
+        window.removeEventListener('lunch:userchange', off); dlg.close(); A.toast('密碼已更新');
+      }).catch(function(er) { passMsg(err, (er && er.message) || '沒有儲存成功，請稍後再試。'); busy = false; submit.disabled = false; });
+    };
+    form.elements.pw1.focus();
+  }
+  function checkMustChange() {
+    var flag = ''; try { flag = sessionStorage.getItem(PASS_MUST) || ''; } catch (ignore) {}
+    if (!verified || verified.needsProfile || verified.demo || !flag || flag !== verified.uid || mustOpen) return;
+    mustOpen = true; mustChangeDialog(verified.uid);
+  }
+  // 我的帳號 →「登入密碼」分頁
+  function wirePassword(root) {
+    var f = root.querySelector('[data-password]'); if (!f) return;
+    var state = f.querySelector('[data-pass-state]'), err = f.querySelector('[data-pass-err]'), submit = f.querySelector('[type=submit]'), uid = verified && verified.uid, busy = false;
+    var HOW = '還沒設定。設定後，在登入頁點「用 FOODJUN 密碼登入」，選你的頭像、輸入密碼就能登入；Google 登入照樣可以用。';
+    function alive() { return f.isConnected && verified && verified.uid === uid; }
+    function load() {
+      state.textContent = '正在確認密碼狀態…';
+      return passToken().then(function(t) { return passCall({op: 'status'}, t); }).then(function(d) {
+        if (!alive()) return;
+        if (!d || !d.has) { state.textContent = HOW; return; }
+        var when = passDate(d.setAt);
+        state.textContent = d.mustChange ? '這是管理員給的臨時密碼，請改成你自己的' : '已設定' + (when ? '（' + when + ' 更新）' : '');
+      }).catch(function() { if (alive()) state.textContent = '目前查不到密碼狀態'; });
+    }
+    f.onsubmit = function(e) {
+      e.preventDefault(); if (busy) return;
+      var bad = passValidate(f.elements.pw1.value, f.elements.pw2.value);
+      if (bad) { passMsg(err, bad); return; }
+      busy = true; submit.disabled = true; passMsg(err, '');
+      passToken().then(function(t) { return passCall({op: 'set', password: f.elements.pw1.value}, t); }).then(function() {
+        if (!alive()) return;
+        f.elements.pw1.value = ''; f.elements.pw2.value = '';
+        try { sessionStorage.removeItem(PASS_MUST); } catch (ignore) {}
+        A.toast('密碼已儲存'); return load();
+      }).catch(function(er) { if (alive()) passMsg(err, (er && er.message) || '沒有儲存成功，請稍後再試。'); }).finally(function() { busy = false; if (submit.isConnected) submit.disabled = false; });
+    };
+    ['pw1', 'pw2'].forEach(function(n) { f.elements[n].oninput = function() { passMsg(err, ''); }; });
+    load();
+  }
+  // 會員管理：最高管理者幫會員重設成臨時密碼
+  function passResetFlow(id, name) {
+    return A.ask({title: '重設 ' + name + ' 的 FOODJUN 密碼？', body: '會產生一組臨時密碼給你轉告他；他用頭像登入後要改成自己的密碼。原本的 FOODJUN 密碼會失效，Google 登入不受影響。', okText: '重設', cancelText: '取消'}).then(function(ok) {
+      if (ok !== true) return;
+      return passToken().then(function(t) { return passCall({op: 'reset', uid: id}, t); }).then(function(d) {
+        var temp = String(d && d.temp || '');
+        var dlg = passOverlay('<h2 id="passDlgT">' + esc(name) + ' 的臨時密碼</h2><p class="pass-temp" data-pass-temp>' + esc(temp) + '</p>' +
+          '<p class="pass-lead">請轉告 ' + esc(name) + '。這組密碼只會顯示這一次。</p><p class="member-status" data-pass-err role="status" hidden></p>' +
+          '<div class="modal-actions"><button type="button" class="btn" data-pass-copy>複製</button><button type="submit" class="btn primary">關閉</button></div>', false);
+        var f = dlg.form, msg = f.querySelector('[data-pass-err]'), box = f.querySelector('[data-pass-temp]');
+        function pick() { var r = document.createRange(); r.selectNodeContents(box); var s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+        f.onsubmit = function(e) { e.preventDefault(); dlg.close(); };
+        f.querySelector('[data-pass-copy]').onclick = function() {
+          var fail = function() { pick(); passMsg(msg, '無法自動複製，已幫你選取，請自行複製（Ctrl／⌘＋C）。'); };
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(temp).then(function() { passMsg(msg, '已複製。'); }, fail); else fail();
+        };
+        f.querySelector('[type=submit]').focus();
+      });
+    }).catch(function(er) { A.toast((er && er.message) || '重設沒有成功，請稍後再試。', true); });
+  }
   function loginView(root, query) {
     if (demo()) return demoView(root,query);
     if (verified) { go(safeNext(query.next || pendingNext)); return; }
     var ready = configured();
-    root.innerHTML = shell('會員登入', '<section class="member-login"><div class="member-art" aria-hidden="true"><span>一起</span><span>吃飯</span><i>午餐有人作伴</i><div class="member-art-orb">✦</div></div><div class="member-login-form"><h2>會員登入</h2><p class="member-muted">查看餐點、訂單與個人資料。</p>'+(!ready ? '<div class="member-notice"><strong>會員登入尚待啟用</strong><p>站長仍需完成帳戶登入設定與存取權限。現在仍可返回公開團訂頁。</p></div>' : '<button class="btn primary member-google" type="button" data-google>登入</button>'+(C.providers && C.providers.indexOf('email') >= 0 ? '<details class="member-email"><summary>使用電子郵件與密碼</summary><form data-email><label>電子郵件<input name="email" type="email" autocomplete="email" required maxlength="200"></label><label>密碼<input name="password" type="password" autocomplete="current-password" minlength="8" required maxlength="128"></label><div class="actions"><button class="btn primary" type="submit">登入</button><button class="btn" type="button" data-signup>註冊帳戶</button></div></form><button class="member-link" type="button" data-reset>忘記密碼</button></details>' : '') )+messageBox()+'</div></section>');
+    root.innerHTML = shell('會員登入', '<section class="member-login"><div class="member-art" aria-hidden="true"><span>一起</span><span>吃飯</span><i>午餐有人作伴</i><div class="member-art-orb">✦</div></div><div class="member-login-form"><h2>會員登入</h2><p class="member-muted">查看餐點、訂單與個人資料。</p>'+(!ready ? '<div class="member-notice"><strong>會員登入尚待啟用</strong><p>站長仍需完成帳戶登入設定與存取權限。現在仍可返回公開團訂頁。</p></div>' : '<button class="btn primary member-google" type="button" data-google>登入</button><button class="btn member-pass-login" type="button" data-pass-login>用 FOODJUN 密碼登入</button>'+(C.providers && C.providers.indexOf('email') >= 0 ? '<details class="member-email"><summary>使用電子郵件與密碼</summary><form data-email><label>電子郵件<input name="email" type="email" autocomplete="email" required maxlength="200"></label><label>密碼<input name="password" type="password" autocomplete="current-password" minlength="8" required maxlength="128"></label><div class="actions"><button class="btn primary" type="submit">登入</button><button class="btn" type="button" data-signup>註冊帳戶</button></div></form><button class="member-link" type="button" data-reset>忘記密碼</button></details>' : '') )+messageBox()+'</div></section>');
     // 2026-11-18 使用者要求：「會員登入」標題移進卡片，頁面上方那組標題拿掉
     var loginHead = root.querySelector('.member-heading'); if (loginHead) loginHead.parentNode.removeChild(loginHead);
     if (!ready) return;
     if (startupError) notify(root, startupError);
     function run(fn,login) { if (!authReady || !auth) { notify(root, startupError || '登入服務載入中，請稍後再試。'); return; } if(login&&window.LunchMascot)window.LunchMascot.show('Hi！要來點什麼');Array.from(root.querySelectorAll('button')).forEach(function(b) { b.disabled = true; }); Promise.resolve().then(fn).catch(function(e) { if(login&&window.LunchMascot)window.LunchMascot.hide();notify(root, errorText(e)); }).finally(function() { Array.from(root.querySelectorAll('button')).forEach(function(b) { b.disabled = false; }); }); }
     root.querySelector('[data-google]').onclick = function() { pendingNext = safeNext(query.next || pendingNext); run(function() { return auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); },true); };
+    root.querySelector('[data-pass-login]').onclick = function() {
+      pendingNext = safeNext(query.next || pendingNext);
+      if (!authReady || !auth) { notify(root, startupError || '登入服務載入中，請稍後再試。'); return; }
+      var all = Array.from(root.querySelectorAll('button'));
+      all.forEach(function(b) { b.disabled = true; });
+      var st = root.querySelector('[data-member-status]'); if (st) st.hidden = true;
+      passPickAndLogin().then(function(r) {
+        if (r && r.mustChange) { try { sessionStorage.setItem(PASS_MUST, r.uid); } catch (ignore) {} }
+        return r;
+      }).catch(function(e) { notify(root, (e && e.message) || '登入沒有成功，請稍後再試。'); return null; }).then(function(r) {
+        all.forEach(function(b) { b.disabled = false; });
+        if (r) run(function() { return auth.signInWithCustomToken(r.token); }, true);
+      });
+    };
     var f = root.querySelector('[data-email]');
     if (f) {
       f.onsubmit = function(e) { e.preventDefault(); pendingNext = safeNext(query.next || pendingNext); run(function() { return auth.signInWithEmailAndPassword(f.email.value.trim(), f.password.value); },true); };
@@ -172,7 +367,10 @@
       '<p class="pm-hint" data-pm-qr-status></p></div>'+
       '<div class="pm-editor-actions"><button type="submit" class="btn primary">儲存</button><button type="button" class="btn" data-pm-cancel>取消</button></div></div>'+
       '<button type="button" class="btn pm-add" data-pm-add hidden>＋ 新增付款方式</button>'+
-      '<p class="payinfo-status" data-pay-status role="status" aria-live="polite" hidden></p></form></div>');
+      '<p class="payinfo-status" data-pay-status role="status" aria-live="polite" hidden></p></form>'+
+      (u.demo?'':'<form class="member-editor member-password" data-password novalidate><h2>登入密碼</h2><p class="member-muted" data-pass-state>正在確認密碼狀態…</p>'+
+      '<label>新密碼<input type="password" name="pw1" autocomplete="new-password" maxlength="64"></label><label>再輸入一次<input type="password" name="pw2" autocomplete="new-password" maxlength="64"></label>'+
+      '<p class="member-status" data-pass-err role="alert" hidden></p><div class="actions"><button class="btn primary" type="submit">儲存密碼</button></div></form>')+'</div>');
     var form = root.querySelector('[data-profile]');
     root.querySelector('[data-logout]').onclick = function() { A.ask({title:'確定要登出嗎？',okText:'登出',cancelText:'取消'}).then(function(ok){ if(ok!==true)return; doLogout(); }); };
     function doLogout() { if(demo()){verified=null;A.setUser(null);go('#/members/login');}else auth.signOut().catch(function(e){notify(root,errorText(e));}); };
@@ -251,7 +449,7 @@
         // 關視窗會 form.reset()，先把「預設勾選」改成剛存的那個，下次打開才不會勾回舊的
         form.querySelectorAll('input[name="avatar"]').forEach(function(r){r.defaultChecked=r===selected;});
         if(dialog.open)dialog.close();A.toast('頭貼與姓名已更新');
-        if(wasFirst){var next=pendingNext;pendingNext='';go(next||'#/');}
+        if(wasFirst){var next=pendingNext;pendingNext='';go(next||'#/');}checkMustChange();
       }).catch(function(er){
         if(!form.isConnected)return;
         if(er&&er.code==='member/name-taken'){profileErr(form.elements.displayName,er.message);var l2=form.elements.displayName.closest('label');if(l2&&l2.scrollIntoView)l2.scrollIntoView({block:'center'});form.elements.displayName.focus({preventScroll:true});}
@@ -260,7 +458,7 @@
         else notify(root,errorText(er));
       }).finally(function(){savingProfile=false;submit.disabled=imageBusy;});
     };
-    wirePayInfo(root,u);if(u.roleManager)wireRoles(root);if(window.LunchAccount)window.LunchAccount.mount(root,u);
+    wirePayInfo(root,u);wirePassword(root);if(u.roleManager)wireRoles(root);if(window.LunchAccount)window.LunchAccount.mount(root,u);
   }
   // 2026-11-18 收款資料表單：讀不到舊資料時不給存，免得用空白蓋掉原本的帳號。
   // 2026-11-29 改成多筆：清單＋一個編輯區（新增／編輯共用）；每次儲存把整筆 payInfo/<uid> 換成新格式（舊的 bank／account／linePayQr 一起換掉）。
@@ -410,6 +608,7 @@
     function normalize(value){return String(value||'').normalize('NFKC').trim().toLocaleLowerCase('zh-TW');}
     search.disabled=department.disabled=true;
     search.oninput=draw;department.onchange=draw;
+    list.addEventListener('click',function(ev){var b=ev.target.closest('[data-pass-reset]');if(!b||!active()||!verified.roleOwner)return;var id=b.getAttribute('data-pass-reset');if(id===managerUid||!members[id])return;b.disabled=true;passResetFlow(id,members[id].name||'這位會員').finally(function(){b.disabled=false;});});
     function draw(){
       if(!active())return;
       var focusedRole=list.contains(document.activeElement)&&document.activeElement.dataset.roleUser;
@@ -421,6 +620,7 @@
         var member=members[id],isOwner=id===loadedOwner,name=esc(member.name||'午餐夥伴');
         var choices=verified.roleOwner?['member','admin','owner']:['member','admin'];
         var control=isOwner?'<span class="role-owner-badge">最高管理者</span>':'<select class="member-role-select" data-role-user="'+esc(id)+'" aria-label="'+name+'的權限">'+choices.map(function(choice){var label={member:'會員',admin:'管理者',owner:'最高管理者'}[choice];return '<option value="'+choice+'">'+label+'</option>';}).join('')+'</select>';
+        if(verified.roleOwner&&id!==managerUid)control='<div class="pass-role-ctl">'+control+'<button type="button" class="btn sm pass-reset" data-pass-reset="'+esc(id)+'">重設密碼</button></div>';
         return '<div class="role-row">'+avatar(member)+'<div class="member-list-name"><b>'+name+'</b></div><span class="member-list-department">'+esc(member.department||'未設定部門')+'</span>'+control+'</div>';
       }).join('') || '<p class="member-list-empty">沒有符合條件的會員，試試其他姓名或部門。</p>';
       if(markup!==rosterMarkup){list.innerHTML=markup;rosterMarkup=markup;}
@@ -759,7 +959,7 @@
     appReady.then(function(){ if(!window.firebase) return loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js'); }).then(function(){if(!firebase.apps.length)firebase.initializeApp(config());return typeof firebase.auth === 'function' ? null : loadScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js');}).then(function(){auth=firebase.auth();return auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);}).then(function(){auth.onAuthStateChanged(function(fu){if(roleOff){roleOff();roleOff=null;}authReady=true;var expected=fu&&fu.uid; verified=null;
       if (!fu) { if(window.LunchMascot)window.LunchMascot.hide();settle(); if(startupError===SLOW)startupError=''; A.setUser(null); return; }
       settled=false;if(window.LunchMascot)window.LunchMascot.show('Hi！要來點什麼');
-      Promise.all([A.DB.get('members/'+fu.uid),fu.getIdTokenResult(),A.DB.get('roles/'+fu.uid).catch(function(){return null;}),A.DB.get('administration')]).then(function(values){var p=values[0],claims=values[1].claims || {}; if(!auth.currentUser || auth.currentUser.uid!==expected)return;p=p||{};var signedMember={uid:fu.uid,id:fu.uid,name:p.name || fu.displayName || '午餐夥伴',department:p.department || '',departmentKey:p.departmentKey||'',nameKey:p.nameKey||'',avatar:p.avatar || 0,avatarImage:p.avatarImage || '',authenticated:true,needsProfile:!p.updatedAt || !window.LunchIdentity.claimPath(p),ownerUid:values[3]&&values[3].ownerUid,roleOwner:!!(values[3]&&values[3].ownerUid===fu.uid),roleManager:!!(values[3]&&values[3].ownerUid===fu.uid)||values[2]==='admin',admin:!!(values[3]&&values[3].ownerUid===fu.uid)||values[2]==='admin'};var next=pendingNext;if(!signedMember.needsProfile)pendingNext='';return finishSignIn(function(){if(!auth.currentUser||auth.currentUser.uid!==expected)return;verified=signedMember;settle();if(startupError===SLOW)startupError='';if(verified.needsProfile){if(location.hash!=='#/members')go('#/members');}else if(next&&location.hash.indexOf('#/members')===0)go(next);A.setUser(verified);var liveRole=values[2],liveOwner=values[3]&&values[3].ownerUid;
+      Promise.all([A.DB.get('members/'+fu.uid),fu.getIdTokenResult(),A.DB.get('roles/'+fu.uid).catch(function(){return null;}),A.DB.get('administration')]).then(function(values){var p=values[0],claims=values[1].claims || {}; if(!auth.currentUser || auth.currentUser.uid!==expected)return;p=p||{};var signedMember={uid:fu.uid,id:fu.uid,name:p.name || fu.displayName || '午餐夥伴',department:p.department || '',departmentKey:p.departmentKey||'',nameKey:p.nameKey||'',avatar:p.avatar || 0,avatarImage:p.avatarImage || '',authenticated:true,needsProfile:!p.updatedAt || !window.LunchIdentity.claimPath(p),ownerUid:values[3]&&values[3].ownerUid,roleOwner:!!(values[3]&&values[3].ownerUid===fu.uid),roleManager:!!(values[3]&&values[3].ownerUid===fu.uid)||values[2]==='admin',admin:!!(values[3]&&values[3].ownerUid===fu.uid)||values[2]==='admin'};var next=pendingNext;if(!signedMember.needsProfile)pendingNext='';return finishSignIn(function(){if(!auth.currentUser||auth.currentUser.uid!==expected)return;verified=signedMember;settle();if(startupError===SLOW)startupError='';if(verified.needsProfile){if(location.hash!=='#/members')go('#/members');}else if(next&&location.hash.indexOf('#/members')===0)go(next);A.setUser(verified);checkMustChange();var liveRole=values[2],liveOwner=values[3]&&values[3].ownerUid;
             function syncAuthority(){if(!verified||verified.uid!==fu.uid)return;var owner=liveOwner===fu.uid,admin=owner||liveRole==='admin';if(verified.ownerUid!==liveOwner||verified.roleOwner!==owner||verified.admin!==admin||verified.roleManager!==admin){verified.ownerUid=liveOwner;verified.roleOwner=owner;verified.admin=verified.roleManager=admin;A.setUser(verified);}}
             var roleUnsub=A.DB.on('roles/'+fu.uid,function(role){liveRole=role;syncAuthority();}),ownerUnsub=A.DB.on('administration',function(state){liveOwner=state&&state.ownerUid;syncAuthority();});roleOff=function(){roleUnsub();ownerUnsub();};});}).catch(function(){if(!auth.currentUser||auth.currentUser.uid!==expected)return;if(window.LunchMascot)window.LunchMascot.hide();startupError='無法確認帳號權限，請重新登入。';verified=null;settle();A.setUser(null);});
     });}).catch(function(){if(window.LunchMascot)window.LunchMascot.hide();startupError='會員登入載入失敗，請聯絡站長檢查登入設定與授權網域。';settle();updateNav();A.route();});

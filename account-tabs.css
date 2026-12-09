@@ -91,3 +91,9 @@
 
 @media(max-width:768px){.account-tab-list{position:relative;isolation:isolate}.account-tab-list::before{content:'';position:absolute;z-index:0;inset:4px auto 4px 0;width:var(--segment-width,0px);transform:translateX(var(--segment-x,4px));border-radius:7px;background:#fff;pointer-events:none;transition:transform 200ms ease,width 200ms ease}.account-tab-list .account-tab{z-index:1}.account-tab-list .account-tab[aria-selected=true]{background:transparent}}
 @media(prefers-reduced-motion:reduce){.account-tab-list::before{transition:none}}
+
+/* 2026-12-09 會員管理：最高管理者的「重設密碼」小按鈕（放在權限選單下面） */
+.member-page .role-row .pass-role-ctl{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:0}
+.member-page .role-row .pass-role-ctl .member-role-select,.member-page .role-row .pass-role-ctl .role-owner-badge{width:100%}
+.member-page .role-row .pass-role-ctl .pass-reset{width:100%!important;max-width:none!important;box-sizing:border-box;min-height:30px;padding:4px 8px;font-size:12px;white-space:nowrap}
+@media(max-width:768px){.member-page .account-tab-panels .role-row .pass-role-ctl{grid-column:3;grid-row:1/3;width:112px}}

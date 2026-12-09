@@ -15,6 +15,12 @@
       icon: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18m-14 4.5h4"/>'
     },
     {
+      id: 'password',
+      selector: '[data-password]',
+      label: '登入密碼',
+      icon: '<rect x="4.5" y="10.5" width="15" height="9.5" rx="2.2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2"/>'
+    },
+    {
       id: 'members',
       selector: '.member-role-admin',
       label: '會員管理',
