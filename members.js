@@ -369,7 +369,7 @@
       '<button type="button" class="btn pm-add" data-pm-add hidden>＋ 新增付款方式</button>'+
       '<p class="payinfo-status" data-pay-status role="status" aria-live="polite" hidden></p></form>'+
       (u.demo?'':'<form class="member-editor member-password" data-password novalidate><h2>登入密碼</h2><p class="member-muted" data-pass-state>正在確認密碼狀態…</p>'+
-      '<label>新密碼<input type="password" name="pw1" autocomplete="new-password" maxlength="64"></label><label>再輸入一次<input type="password" name="pw2" autocomplete="new-password" maxlength="64"></label>'+
+      '<label>新密碼<input type="password" name="pw1" autocomplete="new-password" maxlength="64" aria-describedby="passHint"></label><p class="pass-hint" id="passHint">至少 6 個字（最多 64），不限英文數字，中文、符號、空格都能用，沒有禁用字；英文大小寫要一致。</p><label>再輸入一次<input type="password" name="pw2" autocomplete="new-password" maxlength="64"></label>'+
       '<p class="member-status" data-pass-err role="alert" hidden></p><div class="actions"><button class="btn primary" type="submit">儲存密碼</button></div></form>')+'</div>');
     var form = root.querySelector('[data-profile]');
     root.querySelector('[data-logout]').onclick = function() { A.ask({title:'確定要登出嗎？',okText:'登出',cancelText:'取消'}).then(function(ok){ if(ok!==true)return; doLogout(); }); };
