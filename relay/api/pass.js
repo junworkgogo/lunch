@@ -7,6 +7,7 @@
  *   status  Bearer 本人 idToken     → { has, setAt, setBy, mustChange }
  *   set     Bearer 本人 idToken { password } → { ok }
  *   reset   Bearer 最高管理者 idToken { uid } → { ok, temp, name }（臨時密碼，對方登入後要改；只限 administration/ownerUid）
+ *   remove  Bearer 最高管理者 idToken { uid } → { ok, name }（刪除會員；還有進行中的團會擋下來。只限 administration/ownerUid）
  *   health                         → { ok, configured }
  * 資料（只有服務帳戶讀寫得到；資料庫規則根層不給前端讀寫）：
  *   passwordAuth/<uid>   = { v, iter, salt, hash, setAt, setBy:'self'|'admin', mustChange, fail, lockUntil }
@@ -151,6 +152,23 @@ async function refreshRoster(sa, uid) {
   return member;
 }
 
+// ---- 刪除會員（2026-12-14 使用者：會員管理加刪除鈕） ----
+// 一次清掉這個人的資料；舊訂單、開過的團與索引保留。memberBlocks 留 true：他之後再登入也不會自動恢復開團、訂餐資格。
+const REMOVE_NODES = ['members', 'memberDirectory', 'memberAvatars', 'roles', 'payInfo', 'passwordAuth', 'passwordRoster'];
+const KEY_RE = /^[^.#$\[\]\/\x00-\x1f\x7f]{1,700}$/;
+async function nameClaim(sa, uid, member) {
+  const d = member && member.departmentKey, n = member && member.nameKey;
+  if (typeof d !== 'string' || typeof n !== 'string' || !KEY_RE.test(d) || !KEY_RE.test(n)) return '';
+  const holder = await db(sa, 'memberNameClaims/' + encodeURIComponent(d) + '/' + encodeURIComponent(n));
+  return holder === uid ? 'memberNameClaims/' + d + '/' + n : '';
+}
+async function runningGroups(sa, uid) {
+  const rows = await db(sa, 'ownerGroupIds/' + uid) || {}, now = nowImpl();
+  const ids = Object.keys(rows).filter(gid => KEY_RE.test(gid) && rows[gid] && Number(rows[gid].deadline) > now);
+  const groups = await Promise.all(ids.map(gid => db(sa, 'groups/' + encodeURIComponent(gid))));
+  return groups.filter(g => g && g.deleted !== true && g.closed !== true && g.ownerUserId === uid && Number(g.deadline) > now);
+}
+
 // ---- HTTP ----
 function allowedOrigin(origin) { return origin === ORIGIN || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin); }
 function cors(req, res) {
@@ -218,7 +236,7 @@ async function handle(req, res) {
     return send(res, 200, { token: await customToken(sa, uid), mustChange: !!rec.mustChange });
   }
 
-  if (op === 'status' || op === 'set' || op === 'reset') {
+  if (op === 'status' || op === 'set' || op === 'reset' || op === 'remove') {
     const me = bearer ? await lookupUser(bearer[1]) : null;
     if (!me) return send(res, 401, { message: '請先登入' });
 
@@ -233,6 +251,24 @@ async function handle(req, res) {
       await db(sa, 'passwordAuth/' + me, 'PUT', await makeRecord(body.password, 'self'));
       await db(sa, 'passwordRoster/' + me, 'PUT', rosterEntry(member));
       return send(res, 200, { ok: true });
+    }
+    if (op === 'remove') {
+      if (!await isOwner(sa, me)) return send(res, 403, { message: '只有最高管理者可以刪除會員' });
+      const uid = String(body.uid || '');
+      if (!UID_RE.test(uid)) return send(res, 400, { message: '會員不對' });
+      if (uid === me) return send(res, 400, { message: '不能刪除自己' });
+      const [member, listed] = await Promise.all([db(sa, 'members/' + uid), db(sa, 'memberDirectory/' + uid)]);
+      if (!member && !listed) return send(res, 404, { message: '找不到這位會員，可能已經刪除了，請重新整理' });
+      const name = String((member && member.name) || (listed && listed.name) || '');
+      const running = await runningGroups(sa, uid);
+      if (running.length) return send(res, 409, { message: '「' + name + '」還有 ' + running.length + ' 個進行中的團（' + String(running[0].title || '').slice(0, 40) + (running.length > 1 ? '…' : '') + '），請先到團管理「設定」換負責人，或等截止後再刪除' });
+      const patch = {}, claim = await nameClaim(sa, uid, member);
+      REMOVE_NODES.forEach(node => { patch[node + '/' + uid] = null; });
+      if (claim) patch[claim] = null;
+      patch['memberBlocks/' + uid] = true;
+      await db(sa, '', 'PATCH', patch);
+      console.log('member removed', uid.slice(0, 6) + '…', 'by', me.slice(0, 6) + '…');
+      return send(res, 200, { ok: true, name });
     }
     // reset
     if (!await isOwner(sa, me)) return send(res, 403, { message: '只有最高管理者可以重設密碼' });
