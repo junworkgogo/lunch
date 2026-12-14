@@ -4,38 +4,145 @@
   var A=window.LunchApp;if(!A)return;
   var own=Object.prototype.hasOwnProperty;
   function uid(u){return String(u&&(u.uid||u.id)||'');}
-  function canJoin(g,u){return !!g&&(g.audience!=='selected'||!!(uid(u)&&g.participants&&own.call(g.participants,uid(u))&&g.participants[uid(u)]));}
+  // 2026-12-14 會員管理的「眼睛」：memberBlocks/<uid>＝true 就是閉眼——不能開團、不能訂餐，各種選人名單也不列出他；仍可登入查看。
+  // 登入後監聽一份，全站共用 isBlocked(uid)；名單有變會發 lunch:blockschange。真正擋寫入的是資料庫規則。
+  var blocks={},blocksOff=null,blocksFor='';
+  function isBlocked(id){return !!(id&&own.call(blocks,id)&&blocks[id]===true);}
+  function watchBlocks(u){
+    var id=uid(u);
+    if(id===blocksFor)return;
+    if(blocksOff){blocksOff();blocksOff=null;}
+    blocksFor=id;blocks={};
+    if(!id)return;
+    blocksOff=A.DB.on('memberBlocks',function(v){
+      if(blocksFor!==id)return;
+      var before=JSON.stringify(blocks),mine=isBlocked(id);
+      blocks=v&&typeof v==='object'?v:{};
+      if(JSON.stringify(blocks)===before)return;
+      window.dispatchEvent(new CustomEvent('lunch:blockschange'));
+      // 自己的資格剛被打開或關閉：重畫目前這一頁
+      if(isBlocked(id)!==mine)A.route();
+    },{onError:function(){blocks={};}});
+  }
+  function canJoin(g,u){return !!g&&!isBlocked(uid(u))&&(g.audience!=='selected'||!!(uid(u)&&g.participants&&own.call(g.participants,uid(u))&&g.participants[uid(u)]));}
   function validProfile(p){return !!(p&&typeof p.name==='string'&&p.name.trim()&&p.name.length<=30&&typeof p.department==='string'&&p.department.length<=40);}
   function clean(p){return {name:p.name,department:p.department||''};}
   function progress(g,orders){
     var roster=g&&g.participants||{},joined={},outside=[],done=[],waiting=[];
     Object.keys(orders||{}).forEach(function(id){var o=orders[id];if(!o||o.cancelled)return;var items=Array.isArray(o.items)?o.items:Object.values(o.items||{});if(!items.some(function(it){return it&&Number(it.qty)>0;}))return;var key=String(o.userId||'');if(key)joined[key]=true;if(!key||!own.call(roster,key))outside.push({id:id,name:o.name||'舊版訂單',userId:key});});
-    Object.keys(roster).forEach(function(id){var entry={uid:id,name:String((roster[id]||{}).name||'會員'),department:String((roster[id]||{}).department||'')};(joined[id]?done:waiting).push(entry);});
+    // 已關閉資格又沒點餐的人不算「未訂餐」
+    Object.keys(roster).forEach(function(id){if(!joined[id]&&isBlocked(id))return;var entry={uid:id,name:String((roster[id]||{}).name||'會員'),department:String((roster[id]||{}).department||'')};(joined[id]?done:waiting).push(entry);});
     function sort(a,b){return (a.department+a.name).localeCompare(b.department+b.name,'zh-Hant');}done.sort(sort);waiting.sort(sort);
     return {done:done,waiting:waiting,outside:outside,total:done.length+waiting.length};
   }
   function esc(s){return A.esc(s);}
   function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;}
+  // 2026-12-14 使用者：直接列出各部門，勾起來才出現那個部門的成員，每個部門有「全選／取消」。開新團和團管理「設定」共用這一份。
+  var NO_DEPT='未設定部門';
+  function attr(v){return A.esc(v,true);}
   function picker(mount,initial){
     var alive=true,directory={},chosen=Object.assign({},initial&&initial.participants||{}),mode=initial&&initial.audience==='selected'?'selected':'all',loaded=false,error='',dirty=false;
+    var opened=Object.create(null),existing=!!(initial&&initial.createdAt),shape=null,deptShape=null;
     // 團主一定在指定名單內、不能取消（使用者 2026-11-18：「自己開團就一定是指定會員之一」）。開新團＝目前登入者；既有團＝該團 ownerUserId（舊團沒有就不自動加）。
-    function ownerId(){return initial&&initial.createdAt?String(initial.ownerUserId||''):uid(A.getUser());}
+    function ownerId(){return existing?String(initial.ownerUserId||''):uid(A.getUser());}
     function ownerProfile(id){if(!id)return null;if(validProfile(directory[id]))return clean(directory[id]);if(validProfile(chosen[id]))return clean(chosen[id]);var u=A.getUser();return uid(u)===id&&validProfile(u)?clean(u):null;}
     function keepOwner(){var id=ownerId(),p=ownerProfile(id);if(p)chosen[id]=p;}
-    mount.innerHTML='<fieldset class="audience-picker"><legend>誰可以參加這一團？</legend><div class="audience-modes"><label><input type="radio" name="audience-'+mount.id+'" value="all" '+(mode==='all'?'checked':'')+'>所有會員<span>登入後即可訂餐</span></label><label><input type="radio" name="audience-'+mount.id+'" value="selected" '+(mode==='selected'?'checked':'')+'>指定會員<span>只有名單內的會員可訂餐，管理員可查看</span></label></div><div class="audience-options"'+(mode==='selected'?'':' hidden')+'><div class="audience-filters"><input type="search" placeholder="搜尋姓名或部門" aria-label="搜尋參加會員"><select aria-label="依部門篩選"><option value="">所有部門</option></select></div><div class="audience-tools"><span data-chosen-count role="status"></span><button type="button" class="text-button" data-audience-all>全選符合條件</button><button type="button" class="text-button" data-audience-clear>清除選取</button></div><div class="audience-members"></div><p class="hint audience-load" role="status">載入會員名單中…</p></div></fieldset>';
-    var options=mount.querySelector('.audience-options'),list=mount.querySelector('.audience-members'),search=mount.querySelector('input[type=search]'),dept=mount.querySelector('select'),status=mount.querySelector('.audience-load');
-    function filtered(){var term=search.value.trim().toLocaleLowerCase();return Object.keys(directory).filter(function(id){var p=directory[id];return validProfile(p)&&(!dept.value||p.department===dept.value)&&(!term||(p.name+' '+p.department).toLocaleLowerCase().includes(term));}).sort(function(a,b){return (directory[a].department+directory[a].name).localeCompare(directory[b].department+directory[b].name,'zh-Hant');});}
-    function draw(){if(!alive)return;keepOwner();var ids=filtered();list.innerHTML=ids.map(function(id){var p=directory[id];var isOwner=id===ownerId();return '<label class="audience-person'+(isOwner?' is-owner':'')+'"><input type="checkbox" value="'+esc(id)+'" '+(own.call(chosen,id)||isOwner?'checked':'')+(isOwner?' disabled':'')+'><span class="audience-avatar" aria-hidden="true">'+esc(Array.from(p.name)[0])+'</span><span><b>'+esc(p.name)+(isOwner?'<em class="audience-owner">團主・自動加入</em>':'')+'</b><small>'+esc(p.department||'尚未設定部門')+'</small></span><span class="audience-tick" aria-hidden="true">✓</span></label>';}).join('');mount.querySelector('[data-chosen-count]').textContent='已選 '+Object.keys(chosen).length+' 人';status.textContent=error||(loaded?(ids.length?'尚未出現的會員，請對方先登入一次。':'沒有符合條件的會員。'):'載入會員名單中…');}
-    function drawDepartments(){var value=dept.value,departments=[...new Set(Object.values(directory).filter(validProfile).map(function(p){return p.department;}).filter(Boolean))].sort();dept.innerHTML='<option value="">所有部門</option>'+departments.map(function(d){return '<option>'+esc(d)+'</option>';}).join('');dept.value=departments.includes(value)?value:'';}
-    var off=A.DB.on('memberDirectory',function(v){if(!alive)return;directory=v||{};var u=A.getUser();if(uid(u)&&validProfile(u)&&!directory[uid(u)])directory[uid(u)]=clean(u);Object.keys(chosen).forEach(function(id){if(!directory[id])directory[id]=chosen[id];});loaded=true;drawDepartments();draw();});
+    mount.innerHTML='<fieldset class="audience-picker"><legend>誰可以參加這一團？</legend><div class="audience-modes"><label><input type="radio" name="audience-'+mount.id+'" value="all" '+(mode==='all'?'checked':'')+'>所有會員<span>登入後即可訂餐</span></label><label><input type="radio" name="audience-'+mount.id+'" value="selected" '+(mode==='selected'?'checked':'')+'>指定會員<span>只有名單內的會員可訂餐，管理員可查看</span></label></div>'+
+      '<div class="audience-options"'+(mode==='selected'?'':' hidden')+'><div class="audience-depts" role="group" aria-label="選擇部門"></div>'+
+      '<div class="audience-tools"><span data-chosen-count role="status"></span><button type="button" class="text-button" data-audience-clear>全部取消</button><input type="search" placeholder="搜尋姓名或部門" aria-label="搜尋參加會員" autocomplete="off"></div>'+
+      '<div class="audience-groups"></div><p class="hint audience-load" role="status">載入會員名單中…</p></div></fieldset>';
+    var options=mount.querySelector('.audience-options'),deptBox=mount.querySelector('.audience-depts'),groupBox=mount.querySelector('.audience-groups'),search=mount.querySelector('input[type=search]'),status=mount.querySelector('.audience-load'),counter=mount.querySelector('[data-chosen-count]');
+    function usable(id){return validProfile(directory[id])&&!isBlocked(id);}
+    function deptOf(id){return String(directory[id].department||'').trim();}
+    function has(id){return own.call(chosen,id)||id===ownerId();}
+    function departments(){
+      var map=Object.create(null);
+      Object.keys(directory).filter(usable).forEach(function(id){var d=deptOf(id);(map[d]=map[d]||[]).push(id);});
+      return Object.keys(map).sort(function(a,b){return !a?1:!b?-1:a.localeCompare(b,'zh-Hant');}).map(function(d){
+        return {key:d,name:d||NO_DEPT,ids:map[d].sort(function(a,b){return directory[a].name.localeCompare(directory[b].name,'zh-Hant');})};
+      });
+    }
+    function picked(ids){return ids.filter(has).length;}
+    // 名單裡已經有人的部門一律打開，不會有「選了卻看不到」的人；開新團時團主自己的部門不自動打開
+    function openChosen(first){Object.keys(chosen).forEach(function(id){if(usable(id)&&(id!==ownerId()||(first&&existing)))opened[deptOf(id)]=true;});}
+    function personHtml(id){
+      var p=directory[id],isOwner=id===ownerId();
+      return '<label class="audience-person'+(isOwner?' is-owner':'')+'"><input type="checkbox" value="'+attr(id)+'"'+(isOwner?' disabled':'')+'><span class="audience-avatar" aria-hidden="true">'+esc(Array.from(p.name)[0])+'</span><span class="audience-name"><b>'+esc(p.name)+'</b>'+(isOwner?'<small>團主・自動加入</small>':'')+'</span></label>';
+    }
+    function draw(){
+      if(!alive)return;
+      keepOwner();
+      var all=departments(),term=search.value.trim().toLocaleLowerCase();
+      var shown=all.filter(function(d){return term||opened[d.key];}).map(function(d){
+        return {key:d.key,name:d.name,ids:term?d.ids.filter(function(id){return (directory[id].name+' '+d.name).toLocaleLowerCase().includes(term);}):d.ids};
+      }).filter(function(d){return d.ids.length;});
+      // 部門或名單真的不一樣才重畫，勾選時不重畫（捲動位置和鍵盤焦點才不會跑掉）
+      var nextDepts=JSON.stringify(all.map(function(d){return d.key;}));
+      if(nextDepts!==deptShape){
+        deptShape=nextDepts;
+        deptBox.innerHTML=all.map(function(d){return '<label class="audience-dept"><input type="checkbox" data-dept="'+attr(d.key)+'"><span>'+esc(d.name)+'</span><small></small></label>';}).join('');
+      }
+      var nextShape=JSON.stringify([ownerId(),shown.map(function(d){return [d.key,d.ids.map(function(id){return [id,directory[id].name];})];})]);
+      if(nextShape!==shape){
+        shape=nextShape;
+        groupBox.innerHTML=shown.map(function(d){
+          return '<section class="audience-group" data-group="'+attr(d.key)+'" aria-label="'+attr(d.name)+'"><div class="audience-group-head"><b>'+esc(d.name)+'</b><small></small><button type="button" class="text-button" data-group-all aria-label="全選'+attr(d.name)+'">全選</button><button type="button" class="text-button" data-group-none aria-label="取消'+attr(d.name)+'的選取">取消</button></div><div class="audience-members">'+d.ids.map(personHtml).join('')+'</div></section>';
+        }).join('');
+      }
+      Array.prototype.forEach.call(deptBox.querySelectorAll('input'),function(input){
+        var d=all.find(function(x){return x.key===input.getAttribute('data-dept');}),n=picked(d.ids);
+        input.checked=!!opened[d.key];
+        input.parentNode.querySelector('small').textContent=opened[d.key]?n+'／'+d.ids.length:d.ids.length+' 人';
+      });
+      Array.prototype.forEach.call(groupBox.querySelectorAll('.audience-group'),function(box,i){box.querySelector('small').textContent='已選 '+picked(shown[i].ids)+'／'+shown[i].ids.length;});
+      Array.prototype.forEach.call(groupBox.querySelectorAll('.audience-person>input'),function(input){input.checked=has(input.value);});
+      var total=Object.keys(directory).filter(function(id){return usable(id)&&has(id);});
+      counter.textContent='已選 '+total.length+' 人'+(total.length===1&&total[0]===ownerId()?'（團主自動加入）':'');
+      status.textContent=error||(!loaded?'載入會員名單中…':term&&!shown.length?'沒有符合的會員。':!shown.length?'勾選部門，就會列出那個部門的成員。':'尚未出現的會員，請對方先登入一次。');
+    }
+    var off=A.DB.on('memberDirectory',function(v){
+      if(!alive)return;
+      var first=!loaded,u=A.getUser();
+      directory=Object.assign({},v||{});
+      if(uid(u)&&validProfile(u)&&!directory[uid(u)])directory[uid(u)]=clean(u);
+      Object.keys(chosen).forEach(function(id){if(!directory[id])directory[id]=chosen[id];});
+      loaded=true;openChosen(first);draw();
+    });
     // get() surfaces permission/network errors; on() remains the live source.
     A.DB.get('memberDirectory').catch(function(){if(alive){error='會員名單暫時無法載入，請重新整理後重試。';draw();}});
-    function changeHandler(e){if(!alive)return;if(e.target.type==='radio'){mode=e.target.value;options.hidden=mode!=='selected';dirty=true;draw();}else if(e.target.type==='checkbox'){dirty=true;var id=e.target.value;if(e.target.checked&&validProfile(directory[id]))chosen[id]=clean(directory[id]);else if(id!==ownerId())delete chosen[id];draw();}else if(e.target===dept)draw();}mount.addEventListener('change',changeHandler);
+    function pick(id,on){if(on){if(usable(id))chosen[id]=clean(directory[id]);}else if(id!==ownerId())delete chosen[id];}
+    function changeHandler(e){
+      if(!alive)return;
+      var t=e.target;
+      if(t.type==='radio'){mode=t.value;options.hidden=mode!=='selected';}
+      else if(t.hasAttribute('data-dept')){
+        var key=t.getAttribute('data-dept');
+        if(t.checked)opened[key]=true;
+        else{delete opened[key];departments().forEach(function(d){if(d.key===key)d.ids.forEach(function(id){pick(id,false);});});}
+      }
+      else if(t.type==='checkbox'){pick(t.value,t.checked);if(t.checked&&usable(t.value))opened[deptOf(t.value)]=true;}
+      else return;
+      dirty=true;draw();
+    }
+    function clickHandler(e){
+      if(!alive||!e.target.closest)return;
+      var b=e.target.closest('[data-group-all],[data-group-none],[data-audience-clear]');
+      if(!b)return;
+      dirty=true;
+      if(b.hasAttribute('data-audience-clear')){chosen={};keepOwner();draw();return;}
+      var on=b.hasAttribute('data-group-all'),box=b.closest('.audience-group');
+      Array.prototype.forEach.call(box.querySelectorAll('.audience-person>input'),function(input){pick(input.value,on);});
+      if(on)opened[box.getAttribute('data-group')]=true;
+      draw();
+    }
+    mount.addEventListener('change',changeHandler);
+    mount.addEventListener('click',clickHandler);
+    window.addEventListener('lunch:blockschange',draw);
     search.addEventListener('input',draw);
-    mount.querySelector('[data-audience-all]').onclick=function(){dirty=true;filtered().forEach(function(id){chosen[id]=clean(directory[id]);});draw();};
-    mount.querySelector('[data-audience-clear]').onclick=function(){dirty=true;chosen={};keepOwner();draw();};
+    // 搜尋框按 Enter 不要把整張開團表單送出去
+    search.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229)e.preventDefault();});
     draw();
-    return {value:function(){keepOwner();if(mode==='selected'&&!loaded)throw new Error('會員名單載入中，請稍後再試。');if(mode==='selected'&&error)throw new Error(error);if(mode==='selected'&&Object.keys(chosen).length>500)throw new Error('單一團購最多選擇 500 位會員。');if(mode==='selected'&&!Object.keys(chosen).length)throw new Error('請至少選擇一位可參加的會員。');return {audience:mode,participants:mode==='selected'?Object.assign({},chosen):false};},dirty:function(){return dirty;},destroy:function(){alive=false;mount.removeEventListener('change',changeHandler);if(off)off();}};
+    return {value:function(){keepOwner();if(mode==='selected'&&!loaded)throw new Error('會員名單載入中，請稍後再試。');if(mode==='selected'&&error)throw new Error(error);if(mode==='selected'&&Object.keys(chosen).length>500)throw new Error('單一團購最多選擇 500 位會員。');if(mode==='selected'&&!Object.keys(chosen).length)throw new Error('請至少選擇一位可參加的會員。');return {audience:mode,participants:mode==='selected'?Object.assign({},chosen):false};},dirty:function(){return dirty;},destroy:function(){alive=false;mount.removeEventListener('change',changeHandler);mount.removeEventListener('click',clickHandler);window.removeEventListener('lunch:blockschange',draw);if(off)off();}};
   }
   function summaryHtml(g,orders,compact){
     var title='<section class="card participation-summary'+(compact?' collection-compact-progress':'')+'"><div><h2>訂餐進度</h2>';
@@ -125,6 +232,6 @@
     var load=u.admin?A.DB.get('members').then(function(m){Object.keys(m||{}).forEach(function(k){var r=avatarRecord(m[k]);if(r&&validProfile(m[k]))recs[k]=r;});}):Promise.resolve();
     return load.then(function(){return u.admin?A.DB.get('memberAvatars'):A.DB.get('memberAvatars/'+id).then(function(v){var o={};if(v)o[id]=v;return o;});}).then(function(existing){var patch={};Object.keys(recs).forEach(function(k){if(JSON.stringify(existing&&existing[k])!==JSON.stringify(recs[k]))patch[k]=recs[k];});return Object.keys(patch).length?A.DB.update('memberAvatars',patch):null;}).catch(function(){});
   }
-  window.LunchParticipants={canJoin:canJoin,progress:progress,picker:picker,summaryHtml:summaryHtml,management:management,syncDirectory:syncDirectory,syncAvatars:syncAvatars};
-  window.addEventListener('lunch:userchange',function(e){syncDirectory(e.detail);syncAvatars(e.detail);});
+  window.LunchParticipants={isBlocked:isBlocked,canJoin:canJoin,progress:progress,picker:picker,summaryHtml:summaryHtml,management:management,syncDirectory:syncDirectory,syncAvatars:syncAvatars};
+  window.addEventListener('lunch:userchange',function(e){watchBlocks(e.detail);syncDirectory(e.detail);syncAvatars(e.detail);});
 })();

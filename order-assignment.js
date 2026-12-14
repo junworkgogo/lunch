@@ -18,6 +18,8 @@
     return group.audience !== 'selected' || (group.participants && own.call(group.participants, uid));
   }
 
+  function memberBlocked(uid) { return !!(window.LunchParticipants && window.LunchParticipants.isBlocked(uid)); }
+
   function displayName(profile) {
     return profile.name + (profile.department ? '（' + profile.department + '）' : '');
   }
@@ -124,7 +126,8 @@
     if (busy || !options.active() || !validId(options.gid) || !validId(options.oid)) return;
     if (!options.ready) { A.toast('會員名單載入中，請稍後再試。', true); return; }
     var choices = Object.entries(options.members).filter(function (entry) {
-      return entry[0] !== options.order.userId && validId(entry[0]) && validMember(entry[1]);
+      // 2026-12-14 會員管理閉眼（關閉資格）的人不列出來
+      return entry[0] !== options.order.userId && validId(entry[0]) && validMember(entry[1]) && !memberBlocked(entry[0]);
     }).map(function (entry) {
       return [entry[0], entry[1], blockReason(options.group, options.oid, entry[0])];
     }).sort(function (a, b) {

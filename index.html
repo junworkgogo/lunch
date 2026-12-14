@@ -516,7 +516,7 @@ a{color:#394150}
 <link rel="stylesheet" href="hours-editor.css?v=20261123hours1">
 <link rel="stylesheet" href="toppings.css?v=20261123tp1">
 <link rel="stylesheet" href="drink-options.css?v=20261124five1">
-<link rel="stylesheet" href="account-tabs.css?v=20261209pass">
+<link rel="stylesheet" href="account-tabs.css?v=20261214dept1">
 <link rel="stylesheet" href="happy-rain.css?v=20261119faces1">
 <link rel="stylesheet" href="refined.css?v=20261209transfer">
 <link rel="stylesheet" href="members-orders-tabs.css?v=20261126orders3">
@@ -529,7 +529,7 @@ a{color:#394150}
 <script src="traditional.js?v=20261117lazy"></script>
 <script src="group-access.js?v=20261124five1"></script>
 <link rel="stylesheet" href="datetime-picker.css?v=20261119click1">
-<link rel="stylesheet" href="ui-proportions.css?v=20261208time">
+<link rel="stylesheet" href="ui-proportions.css?v=20261214dept1">
 <link rel="stylesheet" href="pay-methods.css?v=20261204fix2">
 <link rel="stylesheet" href="order-lines.css?v=20261204fix2">
 <link rel="stylesheet" href="cart-order.css?v=20261207edit">
@@ -594,6 +594,10 @@ function orderDepartmentHtml(department){return department?'<small class="order-
 function personKey(o){return o.userId?'uid:'+o.userId:'name:'+String(o.name||'').normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g,' ');}
 function mayViewGroup(g){return window.LunchGroupAccess.canView(g,currentUser);}
 function mayJoinGroup(g){return window.LunchParticipants?window.LunchParticipants.canJoin(g,currentUser):g&&g.audience!=='selected';}
+// 2026-12-14 會員管理的「眼睛」閉上＝關閉開團、訂餐資格（名單在 participants.js 監聽 memberBlocks）
+function memberBlocked(id){return !!(window.LunchParticipants&&window.LunchParticipants.isBlocked(id));}
+function joinBlockText(){return memberBlocked(userId())?'你的開團、訂餐資格目前是關閉的，可以查看但不能點餐，請找管理員開啟。':'本團僅開放指定會員，你尚未列入本團參加名單。';}
+function joinBlockToast(){return memberBlocked(userId())?'你的訂餐資格目前是關閉的，請找管理員開啟':'你尚未列入本團參加名單';}
 function peopleCount(os){var seen={};liveOrders(os).forEach(function(o){seen[personKey(o)]=true;});return Object.keys(seen).length;}
 function p2(n){return String(n).padStart(2,'0');}
 function taipeiClock(ts){return new Date(Number(ts)+8*3600000);}
@@ -1978,11 +1982,13 @@ function ownerPicker(sel,inp,base,onSync,baseUid){
     var me=currentUser&&typeof currentUser.name==='string'?currentUser.name.trim().slice(0,20):'',seen={},depts={},listed=false;
     Object.keys(dir||{}).forEach(function(id){
       var p=dir[id];if(!(p&&typeof p.name==='string'&&p.name.trim()))return;
+      // 2026-12-14 關閉資格的會員不列；這團目前的負責人例外，否則設定頁會變成空白
+      if(id!==baseUid&&memberBlocked(id))return;
       var n=p.name.trim().slice(0,20),d=String(p.department||'').trim()||'未填部門',k=d+'\u0000'+n;
       if(seen[k]){seen[k].uid='';return;}
       seen[k]={n:n,uid:/^[A-Za-z0-9_-]{1,160}$/.test(id)?id:''};if(n===me)listed=true;(depts[d]=depts[d]||[]).push(seen[k]);
     });
-    return {me:me,top:me&&!listed?{n:me,uid:userId()||''}:null,depts:Object.keys(depts).sort(function(a,b){return a.localeCompare(b,'zh-Hant');}).map(function(d){return {d:d,people:depts[d].sort(function(a,b){return a.n.localeCompare(b.n,'zh-Hant');})};})};
+    return {me:me,top:me&&!listed&&!memberBlocked(userId())?{n:me,uid:userId()||''}:null,depts:Object.keys(depts).sort(function(a,b){return a.localeCompare(b,'zh-Hant');}).map(function(d){return {d:d,people:depts[d].sort(function(a,b){return a.n.localeCompare(b.n,'zh-Hant');})};})};
   }
   function sync(){var other=sel.value===OWNER_OTHER;inp.style.display=other?'':'none';if(onSync)onSync(other);}
   function pickUid(){var o=sel.value===OWNER_OTHER?null:sel.options[sel.selectedIndex];return o&&o.getAttribute('data-uid')||'';}
@@ -2017,7 +2023,9 @@ function ownerPicker(sel,inp,base,onSync,baseUid){
   };
 }
 function pageNew(root,q){
-  var shops={},titleTouched=false,built=false,audiencePicker=null,syncShopOptions=null,alive=true,busy=false,C=window.LunchShopContact;
+  // 2026-12-14 資格被關閉的會員不能開團；資格重新打開時 participants.js 會自動重畫這一頁
+  if(memberBlocked(userId())){root.innerHTML='<div class="page">'+emptyBox('你的開團、訂餐資格目前是關閉的，請找管理員開啟。','<br><a class="btn primary" href="#/">回首頁</a>')+'</div>';return;}
+  var shops={},titleTouched=false,built=false,audiencePicker=null,syncShopOptions=null,fillOwners=null,alive=true,busy=false,C=window.LunchShopContact;
   root.innerHTML='<div class="page"><p class="muted">載入中…</p></div>';
   // 2026-11-28：預設團名的星期跟著截止日期走（提早開團時才不會寫成今天的星期）
   function defTitle(shopName){var t=deadlineValue();if(!Number.isFinite(t))t=now();return '週'+WD[taipeiClock(t).getUTCDay()]+'午餐｜'+(shopName||'');}
@@ -2067,6 +2075,7 @@ function pageNew(root,q){
     // 負責人下拉：共用 ownerPicker（團管理設定也用同一份）
     var owners=ownerPicker(root.querySelector('#goSel'),root.querySelector('#go'),null,function(other){if(!other)root.querySelector('#goE').hidden=true;});
     DB.get('memberDirectory').then(function(v){if(alive)owners.fill(v||{});}).catch(function(){});
+    fillOwners=function(){owners.fill();};
     function syncTitle(){if(!titleTouched)gt.value=defTitle(shops[gs.value]&&shops[gs.value].name);}
     function syncShipping(){var threshold=parseFreeShippingThreshold(shops[gs.value]&&shops[gs.value].freeShippingThreshold);root.querySelector('#gfs').value=Number.isFinite(threshold)&&threshold>0?String(threshold):'';}
     function syncStatus(){
@@ -2156,7 +2165,9 @@ function pageNew(root,q){
   var timer=setInterval(function(){if(built&&!busy)syncShopOptions();},30000);
   function refreshAvailability(){if(built&&!busy)syncShopOptions();}
   document.addEventListener('visibilitychange',refreshAvailability);
-  return function(){alive=false;off();clearInterval(timer);document.removeEventListener('visibilitychange',refreshAvailability);if(audiencePicker)audiencePicker.destroy();};
+  function blocksChanged(){if(alive&&fillOwners)fillOwners();}
+  window.addEventListener('lunch:blockschange',blocksChanged);
+  return function(){alive=false;off();window.removeEventListener('lunch:blockschange',blocksChanged);clearInterval(timer);document.removeEventListener('visibilitychange',refreshAvailability);if(audiencePicker)audiencePicker.destroy();};
 }
 
 /* Update only the group's menu snapshot; submitted orders retain their original prices and choices. */
@@ -2469,7 +2480,7 @@ function pageGroup(root,gid){
     var closed=groupClosed(group);lastClosed=closed;
     $('#gCard').className='group'+(closed?' ended':'');
     var live=liveOrders(orders),qn=live.reduce(function(s,o){return s+arr(o.items).reduce(function(a,it){return a+(Number(it.qty)||0);},0);},0);
-    $('#gCard').innerHTML='<p class="eyebrow">'+(closed?'已截止的團購':'進行中的團購')+'</p><h1>'+esc(group.title)+'</h1><ul class="meta"><li>'+I('user')+'負責人 '+esc(group.owner)+'</li><li>'+I('clock')+esc(fmtDeadline(group.deadline))+' 截止・<b id="left"></b></li><li>'+I('people')+'已有 '+peopleCount(orders)+' 人訂購・'+qn+' 份<button type="button" class="all-open" data-all-open aria-haspopup="dialog" aria-controls="all" title="看大家點了什麼">'+I('list',14)+'清單</button></li></ul><div class="share-row" style="margin:12px 0"><input id="shareUrl" readonly value="'+esc(shareUrl(gid))+'" aria-label="團購分享連結"><button type="button" class="btn" id="copyLink">'+I('link')+'複製團購連結</button>'+(canManageGroup()?'<a class="btn primary" href="#/g/'+esc(gid)+'/admin" aria-label="管理此團購">管理</a>':'')+'</div><div id="freeShippingProgress" aria-live="polite"></div>'+(mayJoinGroup(group)?'':'<p class="notlisted" role="status">你不在這個團的名單內，想參加請聯絡團主 '+esc(group.owner||'')+'</p>');
+    $('#gCard').innerHTML='<p class="eyebrow">'+(closed?'已截止的團購':'進行中的團購')+'</p><h1>'+esc(group.title)+'</h1><ul class="meta"><li>'+I('user')+'負責人 '+esc(group.owner)+'</li><li>'+I('clock')+esc(fmtDeadline(group.deadline))+' 截止・<b id="left"></b></li><li>'+I('people')+'已有 '+peopleCount(orders)+' 人訂購・'+qn+' 份<button type="button" class="all-open" data-all-open aria-haspopup="dialog" aria-controls="all" title="看大家點了什麼">'+I('list',14)+'清單</button></li></ul><div class="share-row" style="margin:12px 0"><input id="shareUrl" readonly value="'+esc(shareUrl(gid))+'" aria-label="團購分享連結"><button type="button" class="btn" id="copyLink">'+I('link')+'複製團購連結</button>'+(canManageGroup()?'<a class="btn primary" href="#/g/'+esc(gid)+'/admin" aria-label="管理此團購">管理</a>':'')+'</div><div id="freeShippingProgress" aria-live="polite"></div>'+(mayJoinGroup(group)?'':'<p class="notlisted" role="status">'+(memberBlocked(userId())?joinBlockText():'你不在這個團的名單內，想參加請聯絡團主 '+esc(group.owner||''))+'</p>');
     var menuSec=$('.menu');if(menuSec)menuSec.classList.toggle('is-locked',!mayJoinGroup(group));
     wireShare($('#gCard'),gid,group.title,function(){return group;});
     // 2026-11-23 團主換了菜單：這頁還是舊菜單，提示重新整理（送出也會擋）
@@ -2478,8 +2489,8 @@ function pageGroup(root,gid){
     var dis=menuBusy||closed||!mayJoinGroup(group);
     Array.prototype.forEach.call(root.querySelectorAll('#uname,#submit'),function(el){el.disabled=dis||submitting;});
     paintMenu();update();
-    $('#submit').textContent=closed?'已截止':(!mayJoinGroup(group)?'未列入參加名單':(editingId?'更新訂單':'送出訂單'));
-    $('#closedMsg').textContent=closed?'這個團已截止，不能再點餐或修改。':'本團僅開放指定會員，你尚未列入本團參加名單。';
+    $('#submit').textContent=closed?'已截止':(!mayJoinGroup(group)?(memberBlocked(userId())?'訂餐資格已關閉':'未列入參加名單'):(editingId?'更新訂單':'送出訂單'));
+    $('#closedMsg').textContent=closed?'這個團已截止，不能再點餐或修改。':joinBlockText();
     $('#closedMsg').hidden=!closed&&mayJoinGroup(group);
     if(closed||group.deleted)clearSavedCart();
     if(editingId&&!mayEditOrder(gid,editingId,orders[editingId])){setEditing(null);resetCart();}
@@ -2620,7 +2631,7 @@ function pageGroup(root,gid){
       if(q){qn=Math.max(1,Math.min(99,qn+(q.getAttribute('data-q')==='+'?1:-1)));paint();return;}
       if(e.target.closest('[data-ok]')){
         if(groupClosed(group)){toast('這個團已截止',true);close();return;}
-        if(!mayJoinGroup(group)){toast('你尚未列入本團參加名單',true);close();return;}
+        if(!mayJoinGroup(group)){toast(joinBlockToast(),true);close();return;}
         if(sold(ik)){toast('「'+name+'」剛剛被標成停售了',true);close();return;}
         if(menuStale){toast('店家菜單剛更新了，請先按「重新整理」',true);close();return;}
         var at=line?cart.indexOf(line):-1;
@@ -2656,7 +2667,7 @@ function pageGroup(root,gid){
       if(!card||e.target.closest('a,input,select,textarea,label'))return;
       var btn=e.target.closest('[data-open],[data-add]')||card.querySelector('[data-add]'),ik=card.getAttribute('data-ik');
       if(groupClosed(group)){toast('這個團已截止',true);return;}
-      if(!mayJoinGroup(group)){toast('你尚未列入本團參加名單',true);return;}
+      if(!mayJoinGroup(group)){toast(joinBlockToast(),true);return;}
       var ref=itemIdx[ik],it=ref.it;
       if(sold(ik)){toast('「'+it.n+'」已停售',true);return;}
       openPicker(ik,btn);
@@ -2685,7 +2696,7 @@ function pageGroup(root,gid){
     $('#editCancel').addEventListener('click',function(){if(submitting)return;setEditing(null);resetCart();});
     $('#submit').addEventListener('click',function(){
       if(menuBusy||submitting||!mounted())return;
-      if(!mayJoinGroup(group)){toast('你尚未列入本團參加名單',true);refresh();return;}
+      if(!mayJoinGroup(group)){toast(joinBlockToast(),true);refresh();return;}
       if(editingId&&!mayEditOrder(gid,editingId,orders[editingId])){toast('這筆訂單不屬於目前登入的會員，無法修改',true);setEditing(null);resetCart();return;}
       if(groupClosed(group)){toast('這個團已截止',true);refresh();return;}
       if(menuStale){toast('店家菜單剛更新了，請先按「重新整理」再送出',true);return;}
@@ -2926,8 +2937,9 @@ function pageAdmin(root,gid,q){
     return id;
   }
   function receiverOptions(){
+    var keep=receiverId(); // 2026-12-14 關閉資格的會員不列，目前的收款人例外
     return Object.entries(receivers).filter(function(entry){
-      return /^[A-Za-z0-9_-]{1,160}$/.test(entry[0])&&entry[1]&&typeof entry[1].name==='string'&&entry[1].name.trim();
+      return /^[A-Za-z0-9_-]{1,160}$/.test(entry[0])&&entry[1]&&typeof entry[1].name==='string'&&entry[1].name.trim()&&(entry[0]===keep||!memberBlocked(entry[0]));
     });
   }
   // 2026-12-09 使用者：「交給」的繳錢人選要像「換人」（轉讓訂單）那樣用頭貼格子選 → 原生下拉換成按鈕，點了開 LunchPersonPicker
@@ -3404,13 +3416,15 @@ function pageAdmin(root,gid,q){
       detailsOff=[DB.on('memberDirectory',function(v){receivers=v||{};receiverReady=true;if(ownerCtl)ownerCtl.fill(receivers);if(mode==='main'&&tab==='pay')draw();}),DB.on('orders/'+gid,function(v){orders=v||{};ordersReady=true;if(mode==='main')draw();},{onError:function(){orders={};ordersReady=false;if(mode==='main')draw();}}),DB.on('paid/'+gid,function(v){paid=v||{};if(mode==='main'&&tab==='pay')draw();},{onError:function(){paid={};if(mode==='main'&&tab==='pay')draw();}})];
     }
   },{onError:function(){if(!pageAlive)return;group=null;got=true;stopDetails();draw();}});
+  function blocksChanged(){if(!pageAlive||!group)return;if(ownerCtl)ownerCtl.fill(receivers);if(peopleController)peopleController.update(group,orders);if(mode==='main'&&tab==='pay')draw();}
+  window.addEventListener('lunch:blockschange',blocksChanged);
   var tm=setInterval(function(){
     if(mode!=='main')return;
     updateCountdown();
     updateCloseButton();
     if(tab==='pay'&&groupClosed(group)!==payWasClosed)draw();
   },1000);
-  return function(){pageAlive=false;if(window.LunchAdminOrderEditor)window.LunchAdminOrderEditor.close();groupOff();stopDetails();clearInterval(tm);};
+  return function(){pageAlive=false;window.removeEventListener('lunch:blockschange',blocksChanged);if(window.LunchAdminOrderEditor)window.LunchAdminOrderEditor.close();groupOff();stopDetails();clearInterval(tm);};
 }
 
 /* ---------- 路由 ---------- */
@@ -3453,8 +3467,8 @@ if(!window.LUNCH_DEFER_BOOT&&parseHash().parts[0]!=='my-groups')route();
 <script src="drink-options.js?v=20261207menusync"></script>
 <script src="happy-rain.js?v=20261119faces1"></script>
 <script src="interface.js?v=20261204fix2"></script>
-<script src="participants.js?v=20261126settings2"></script>
-<script src="order-assignment.js?v=20261209pass"></script>
+<script src="participants.js?v=20261214dept1"></script>
+<script src="order-assignment.js?v=20261214dept1"></script>
 <script src="admin-order-editor.js?v=20261207drink"></script>
 <script src="pay.js?v=20261204fix2"></script>
 <script src="mascot.js?v=20261119refined3"></script>
@@ -3463,7 +3477,7 @@ if(!window.LUNCH_DEFER_BOOT&&parseHash().parts[0]!=='my-groups')route();
 <script src="my-groups.js?v=20261125card1"></script>
 <script src="kaomoji.js?v=20261128noperiod1"></script>
 <script src="pwa.js?v=20261202probe1"></script>
-<script src="members.js?v=20261210pwsetup"></script>
+<script src="members.js?v=20261214dept1"></script>
 <script src="mobile-nav.js?v=20261124mygroups1"></script>
 <script src="ui-proportions.js?v=20261204fix2"></script>
 </body>

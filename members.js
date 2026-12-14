@@ -293,6 +293,13 @@
       });
     }).catch(function(er) { A.toast((er && er.message) || '重設沒有成功，請稍後再試。', true); });
   }
+  // 2026-12-14 會員管理：最高管理者刪除會員。資料由伺服器一次刪完（網頁端沒有刪 members 的權限）；舊訂單、收款紀錄都留著
+  function memberRemoveFlow(id, name) {
+    return A.ask({title: '刪除「' + name + '」這位會員？', body: '個人資料、頭貼、收款方式和登入密碼會一起刪掉，無法復原；以前的訂單紀錄會保留。他之後如果再登入，會重新出現在名單，但眼睛是閉上的，要你打開才能訂餐。', okText: '刪除', cancelText: '取消', danger: true}).then(function(ok) {
+      if (ok !== true) return false;
+      return passToken().then(function(t) { return passCall({op: 'remove', uid: id}, t); }).then(function() { A.toast('已刪除「' + name + '」'); return true; });
+    }).catch(function(er) { A.toast((er && er.message) || '刪除沒有成功，請稍後再試。', true); return false; });
+  }
   function loginView(root, query) {
     if (demo()) return demoView(root,query);
     if (verified) { go(safeNext(query.next || pendingNext)); return; }
@@ -623,9 +630,14 @@
   function wireRoles(root){
     if(!verified || !verified.roleManager)return;
     var managerUid=verified.uid,route=location.hash,loadedOwner='',revision=0,members={},roles={};
-    var rosterMarkup=null,loadSequence=0;
+    var rosterMarkup=null,loadSequence=0,eyeWrites=Object.create(null);
+    // 2026-12-14 使用者：頭像前面的眼睛——開眼＝正常會員，閉眼＝不能開團、訂餐，開團名單也不出現（仍可登入查看）
+    var EYE_OPEN='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+    var EYE_SHUT='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 9.5c2.2 3.4 5.5 5.2 9.5 5.2s7.3-1.8 9.5-5.2"/><path d="M4.9 12.6l-1.8 2.6M9.4 14.5l-.8 3.1M14.6 14.5l.8 3.1M19.1 12.6l1.8 2.6"/></svg>';
+    var TRASH='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"/></svg>';
+    function shut(id){return !!(window.LunchParticipants&&window.LunchParticipants.isBlocked(id));}
     var panel=document.createElement('section');panel.className='card member-role-admin';
-    panel.innerHTML='<div class="member-management-heading"><h2>會員管理</h2><span class="member-total" data-member-total></span></div><p class="member-muted">搜尋會員、查看部門，並管理帳號的使用權限。</p><div class="member-management-filters"><label>搜尋會員<input type="search" data-member-search placeholder="姓名或部門" autocomplete="off"></label><label>部門<select data-member-department><option value="">全部部門</option></select></label></div><p data-role-status role="status">讀取會員中…</p><p class="member-result-count" data-member-results role="status"></p><div class="member-list-heading" aria-hidden="true"><span>會員</span><span>部門</span><span>權限</span></div><div data-role-list></div>';
+    panel.innerHTML='<div class="member-management-heading"><h2>會員管理</h2><span class="member-total" data-member-total></span></div><p class="member-muted">眼睛打開＝可以開團、訂餐；眼睛閉上＝只能登入查看，開團的名單也不會出現他。</p><div class="member-management-filters"><label>搜尋會員<input type="search" data-member-search placeholder="姓名或部門" autocomplete="off"></label><label>部門<select data-member-department><option value="">全部部門</option></select></label></div><p data-role-status role="status">讀取會員中…</p><p class="member-result-count" data-member-results role="status"></p><div class="member-list-heading'+(verified.roleOwner?' has-remove':'')+'" aria-hidden="true"><span>會員</span><span>部門</span><span>權限</span></div><div data-role-list></div>';
     root.querySelector('.member-dashboard').appendChild(panel);
     var status=panel.querySelector('[data-role-status]'),list=panel.querySelector('[data-role-list]');
     function active(){return panel.isConnected&&location.hash===route&&verified&&verified.uid===managerUid&&verified.roleManager;}
@@ -634,19 +646,56 @@
     search.disabled=department.disabled=true;
     search.oninput=draw;department.onchange=draw;
     list.addEventListener('click',function(ev){var b=ev.target.closest('[data-pass-reset]');if(!b||!active()||!verified.roleOwner)return;var id=b.getAttribute('data-pass-reset');if(id===managerUid||!members[id])return;b.disabled=true;passResetFlow(id,members[id].name||'這位會員').finally(function(){b.disabled=false;});});
+    // 閉眼／開眼：直接切換，不另外跳確認（再按一次就恢復）
+    list.addEventListener('click',function(ev){
+      var b=ev.target.closest('[data-member-eye]');
+      if(!b||b.disabled||!active())return;
+      var id=b.getAttribute('data-member-eye'),member=members[id];
+      if(!member||id===managerUid||id===loadedOwner||eyeWrites[id])return;
+      var next=!shut(id),name=member.name||'這位會員';
+      eyeWrites[id]=true;b.disabled=true;
+      A.DB.set('memberBlocks/'+id,next).then(function(){A.toast(next?'已關閉「'+name+'」的開團、訂餐資格':'已恢復「'+name+'」的開團、訂餐資格');},function(){A.toast('沒有改成功，請重新整理後再試。',true);}).then(function(){
+        delete eyeWrites[id];if(!active())return;
+        draw();
+        var again=Array.from(list.querySelectorAll('[data-member-eye]')).find(function(el){return el.getAttribute('data-member-eye')===id;});
+        if(again){again.disabled=false;if(document.activeElement===document.body||!document.activeElement)again.focus({preventScroll:true});}
+      });
+    });
+    list.addEventListener('click',function(ev){
+      var b=ev.target.closest('[data-member-remove]');
+      if(!b||b.disabled||!active()||!verified.roleOwner)return;
+      var id=b.getAttribute('data-member-remove');
+      if(id===managerUid||id===loadedOwner||!members[id])return;
+      b.disabled=true;
+      memberRemoveFlow(id,members[id].name||'這位會員').then(function(done){
+        if(b.isConnected)b.disabled=false;
+        if(!done||!active())return;
+        delete members[id];delete roles[id];draw();load().catch(error);
+      });
+    });
+    window.addEventListener('lunch:blockschange',function onBlocks(){
+      if(!panel.isConnected){window.removeEventListener('lunch:blockschange',onBlocks);return;}
+      if(loadedOwner)draw();
+    });
     function draw(){
       if(!active())return;
+      var focusedEye=list.contains(document.activeElement)&&document.activeElement.getAttribute('data-member-eye');
       var focusedRole=list.contains(document.activeElement)&&document.activeElement.dataset.roleUser;
       var all=Object.keys(members).filter(path),query=normalize(search.value);
       var filtered=all.filter(function(id){var m=members[id];return (!department.value||(m.department||'')===department.value)&&(!query||normalize((m.name||'')+' '+(m.department||'')).includes(query));});
-      panel.querySelector('[data-member-total]').textContent=all.length+' 位會員';
+      var closedCount=all.filter(shut).length;
+      panel.querySelector('[data-member-total]').textContent=all.length+' 位會員'+(closedCount?'，'+closedCount+' 位閉眼':'');
       panel.querySelector('[data-member-results]').textContent=(query||department.value)?'顯示 '+filtered.length+' / '+all.length+' 位會員':'';
       var markup=filtered.map(function(id){
         var member=members[id],isOwner=id===loadedOwner,name=esc(member.name||'午餐夥伴');
         var choices=verified.roleOwner?['member','admin','owner']:['member','admin'];
         var control=isOwner?'<span class="role-owner-badge">最高管理者</span>':'<select class="member-role-select" data-role-user="'+esc(id)+'" aria-label="'+name+'的權限">'+choices.map(function(choice){var label={member:'會員',admin:'管理者',owner:'最高管理者'}[choice];return '<option value="'+choice+'">'+label+'</option>';}).join('')+'</select>';
         if(verified.roleOwner&&id!==managerUid)control='<div class="pass-role-ctl">'+control+'<button type="button" class="btn sm pass-reset" data-pass-reset="'+esc(id)+'">重設密碼</button></div>';
-        return '<div class="role-row">'+avatar(member)+'<div class="member-list-name"><b>'+name+'</b></div><span class="member-list-department">'+esc(member.department||'未設定部門')+'</span>'+control+'</div>';
+        // 自己和最高管理者不能閉眼、不能刪；刪除只有最高管理者看得到
+        var locked=isOwner||id===managerUid,closed=!isOwner&&shut(id);
+        var eye=locked?'<span class="member-eye is-fixed" title="'+(isOwner?'最高管理者不能關閉資格':'不能更改自己的資格')+'">'+(closed?EYE_SHUT:EYE_OPEN)+'</span>':'<button type="button" class="member-eye" data-member-eye="'+esc(id)+'" aria-pressed="'+(!closed)+'" aria-label="'+name+'的開團、訂餐資格：'+(closed?'已關閉，按一下恢復':'開啟中，按一下關閉')+'" title="'+(closed?'已關閉，按一下恢復開團、訂餐資格':'按一下關閉開團、訂餐資格')+'">'+(closed?EYE_SHUT:EYE_OPEN)+'</button>';
+        var remove=verified.roleOwner&&!locked?'<button type="button" class="member-remove" data-member-remove="'+esc(id)+'" aria-label="刪除會員'+name+'" title="刪除會員">'+TRASH+'</button>':'';
+        return '<div class="role-row'+(verified.roleOwner?' has-remove':'')+(closed?' is-shut':'')+'">'+eye+avatar(member)+'<div class="member-list-name"><b>'+name+'</b>'+(closed?'<small class="member-shut-note">只能查看</small>':'')+'</div><span class="member-list-department">'+esc(member.department||'未設定部門')+'</span>'+control+remove+'</div>';
       }).join('') || '<p class="member-list-empty">沒有符合條件的會員，試試其他姓名或部門。</p>';
       if(markup!==rosterMarkup){list.innerHTML=markup;rosterMarkup=markup;}
       list.querySelectorAll('[data-role-user]').forEach(function(segment){
@@ -659,6 +708,7 @@
         segment.value=role;
       });
       if(focusedRole)restoreFocus(focusedRole);
+      if(focusedEye&&!list.contains(document.activeElement)){var eyeAgain=Array.from(list.querySelectorAll('[data-member-eye]')).find(function(el){return el.getAttribute('data-member-eye')===focusedEye;});if(eyeAgain)eyeAgain.focus({preventScroll:true});}
     }
     function load(){
       var sequence=++loadSequence;
@@ -691,6 +741,7 @@
         if(next==='owner'){
           if(!verified.roleOwner||loadedOwner!==managerUid)throw new Error('最高管理者已變更');
           var update={administration:{ownerUid:id,revision:revision+1}};update['roles/'+id]='admin';
+          if(shut(id))update['memberBlocks/'+id]=false; // 最高管理者不會是閉眼的
           return A.DB.update('',update).then(function(){A.toast('已轉讓最高管理者，你現在是管理者');return true;});
         }
         return A.DB.set('roles/'+id,next).then(function(){A.toast('會員權限已更新');return true;});

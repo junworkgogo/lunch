@@ -160,7 +160,7 @@ body #app .admin-settings .roster-settings-body>p{font-size:12px;line-height:1.6
 body #app .admin-settings .audience-picker{padding:12px;border-radius:10px}
 body #app .admin-settings .audience-modes{gap:10px}
 body #app .admin-settings .audience-modes>label{padding:10px 12px;min-height:0}
-body #app .admin-settings .audience-members{max-height:280px;overflow:auto;overscroll-behavior:contain}
+body #app .admin-settings .audience-groups{max-height:320px}
 body #app .admin-settings .supply-settings-body>p{margin:0 0 10px;font-size:12px}
 body #app .admin-settings #solds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px;align-items:start;max-height:360px;overflow:auto;overscroll-behavior:contain}
 body #app .supply-category{min-width:0}
@@ -231,3 +231,40 @@ body #app :is(.tabsx,.tabs)::before,body #app :is(.home-switch.home-switch-three
 /* 2026-12-07 刪團入口移至管理頁標題列右側，保留原確認流程。 */
 body #app .admin-title-row{position:relative;min-height:44px;padding-right:56px}
 body #app .admin-title-row>.admin-delete-group{position:absolute;right:0;top:0;margin:0;width:44px;height:44px;min-height:44px;color:var(--muted,#707070)}
+
+/* 2026-12-14 指定會員：直接列部門，勾了才出現那個部門的成員，每個部門有「全選／取消」 */
+body #app .audience-options{margin-top:16px}
+body #app .audience-depts{display:flex;flex-wrap:wrap;gap:8px}
+body #app .audience-dept{display:inline-flex;align-items:center;gap:7px;min-height:36px;box-sizing:border-box;margin:0;padding:6px 12px 6px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--text);font-size:13px;font-weight:500;line-height:1.4;cursor:pointer}
+body #app .audience-dept:hover{border-color:#edc495}
+body #app .audience-dept:has(input:checked){background:#fff7ed;border-color:#edc495}
+body #app .audience-dept:focus-within:has(:focus-visible){outline:2px solid var(--accent);outline-offset:1px}
+body #app .audience-dept>input,body #app .audience-person>input{width:16px;height:16px;min-height:0;margin:0;flex:none;accent-color:var(--accent)}
+body #app .audience-dept>small{color:var(--muted);font-size:12px;font-weight:400}
+body #app .audience-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin:14px 0 10px;font-size:13px;color:var(--muted)}
+body #app .audience-tools>span{margin:0}
+body #app .audience-tools>input{box-sizing:border-box;width:220px;min-height:36px;margin:0 0 0 auto;padding:6px 12px;border:1px solid #dedede;border-radius:9px;background:#fafafa;color:var(--text);font:inherit;font-size:13px}
+body #app .audience-tools>input:focus{background:#fff}
+body #app .audience-picker .text-button{min-height:32px;padding:4px 0;font-size:13px}
+body #app .audience-groups{display:grid;gap:16px;max-height:460px;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+body #app .audience-groups:empty{display:none}
+body #app .audience-group{min-width:0}
+body #app .audience-group-head{display:flex;align-items:center;gap:4px 12px;min-height:32px;margin:0 0 6px}
+body #app .audience-group-head>b{font-size:13.5px;font-weight:600}
+body #app .audience-group-head>small{margin-right:auto;color:var(--muted);font-size:12px}
+body #app .audience-members{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px;max-height:none;padding:0;overflow:visible}
+body #app .audience-person{min-height:46px;box-sizing:border-box;gap:9px;margin:0;padding:7px 10px;border-radius:10px}
+body #app .audience-person:has(:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
+body #app .audience-avatar{width:26px;height:26px;border-radius:8px;font-size:12px}
+body #app .audience-name{min-width:0}
+body #app .audience-name>b{overflow-wrap:anywhere;line-height:1.35}
+body #app .audience-name>small{color:var(--accent);font-size:11px;line-height:1.4}
+@media(max-width:600px){
+body #app .audience-dept{min-height:40px}
+body #app .audience-tools>input{order:-1;width:100%;min-height:42px;font-size:16px}
+body #app .audience-tools>.text-button{margin-left:auto}
+body #app .audience-picker .text-button{min-height:40px}
+body #app .audience-members{grid-template-columns:repeat(2,minmax(0,1fr))}
+body #app .audience-person .audience-avatar{display:none}
+body #app .audience-groups{max-height:420px}
+}
