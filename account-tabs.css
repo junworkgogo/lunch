@@ -149,3 +149,6 @@
 .member-page .role-row .member-role-select[data-role=admin]{border-color:#e6b27d;background-color:#fff0df;color:#8c4a13}
 .member-page .role-row .member-role-select option{background:#fff;color:#292929}
 .member-page .role-row .member-role-select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* 2026-12-24 專屬頭貼那一格：圖讀到才顯示 */
+.member-avatars label[hidden]{display:none!important}

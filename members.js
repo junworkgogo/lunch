@@ -40,6 +40,21 @@
   function ownPhotoFor(u) { var key=u&&!u.demo&&OWN_AVATAR_UID[u.uid];return key?'./assets/'+key+'.webp?v=20261125own1':''; }
   var ownAvatarCache={};
   function ownAvatarData(u) { var src=ownPhotoFor(u);if(!src)return Promise.resolve('');if(!ownAvatarCache[src])ownAvatarCache[src]=fetch(src).then(function(r){if(!r.ok)throw new Error('專屬頭貼載入失敗');return r.arrayBuffer();}).then(function(buf){var b=new Uint8Array(buf),s='';for(var i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return 'data:image/webp;base64,'+btoa(s);}).catch(function(e){delete ownAvatarCache[src];throw e;});return ownAvatarCache[src]; }
+  // 2026-12-24 使用者會幫每位會員畫專屬頭貼：最高管理者在會員管理上傳的圖存進 memberOwnAvatars/<uid>（規則只准最高管理者寫、本人與管理者讀），
+  // 出現在那位會員頭貼選單的最後一格。資料庫有圖就用資料庫的，沒有才用上面 assets 的舊圖；都沒有＝空字串、不顯示那一格。
+  function ownAvatar(u) {
+    if(!u||!u.uid||u.demo)return Promise.resolve('');
+    return A.DB.get('memberOwnAvatars/'+u.uid).catch(function(){return '';}).then(function(v){return typeof v==='string'&&v.length<=40000&&/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)?v:ownAvatarData(u);});
+  }
+  // 專屬頭貼那一格先藏著，圖讀到才顯示；current＝目前存的頭貼，就是這張時預設勾它。回傳圖的內容（沒有專屬頭貼＝空字串）
+  function showOwnChoice(box,u,current,keep) {
+    return ownAvatar(u).then(function(url){
+      var label=box.querySelector('[data-own-choice]');if(!url||!label||!box.isConnected)return url;
+      var radio=label.querySelector('input');label.querySelector('img').src=url;radio.disabled=false;label.hidden=false;
+      if(current&&current===url)box.querySelectorAll('input[name="avatar"]').forEach(function(r){r.defaultChecked=r===radio;if(!keep())r.checked=r.defaultChecked;});
+      return url;
+    }).catch(function(){return '';});
+  }
   // Only replace an older fluorescent-green uploaded image. Other user-selected photos remain untouched.
   // Recolor the logged-in Jun's existing fluorescent-green avatar without recreating the artwork.
   function isJunDoodle(name) { return /^jun(?:$|[\s(（]|胖達)/i.test(String(name||'').trim()); }
@@ -364,31 +379,35 @@
     });
   }
   // 內建頭貼＋專屬頭貼的選項格：自己的「修改頭貼與姓名」和會員管理「更換會員頭貼」共用
-  function avatarChoices(u,ownSrc,ownLabel) {
+  function avatarChoices(u,ownLabel) {
     return avatars.map(function(a,i){return '<label><input type="radio" name="avatar" value="'+i+'" '+(!u.avatarImage&&Number(u.avatar || 0)===i ? 'checked' : '')+'><span class="member-avatar tone-'+i+'" aria-label="'+esc(departments[i] || ('頭貼 '+(i+1)))+'頭貼" title="'+esc(departments[i] || '')+'">'+a+'</span></label>';}).join('')+
-      (ownSrc?'<label><input type="radio" name="avatar" value="own"><span class="member-avatar member-avatar-photo" aria-label="'+esc(ownLabel)+'" title="'+esc(ownLabel)+'"><img src="'+esc(ownSrc)+'" alt=""></span></label>':'');
+      '<label data-own-choice hidden><input type="radio" name="avatar" value="own" disabled><span class="member-avatar member-avatar-photo" aria-label="'+esc(ownLabel)+'" title="'+esc(ownLabel)+'"><img alt=""></span></label>';
   }
   // 2026-12-24 使用者：管理者在會員管理點頭貼，可以更換別人的頭貼（管理者、最高管理者都可以；資料庫規則原本就允許）。
   // 只寫 avatar／avatarImage／updatedAt，不碰姓名部門。memberAvatars 的規則要跟「已存好的」members 比對，所以一定要先寫 members 再寫 memberAvatars。
-  function saveMemberAvatar(id,index,image) {
+  // asOwn（最高管理者上傳的圖）＝同一次寫入也存成這位會員的專屬頭貼，兩邊一起成功或一起失敗。
+  function saveMemberAvatar(id,index,image,asOwn) {
     var record={avatar:index};if(image)record.avatarImage=image;
     var copy={};copy[id]=record;
     function sync(){return A.DB.update('memberAvatars',copy);}
-    return A.DB.update('members/'+id,{avatar:index,avatarImage:image||'',updatedAt:A.now()}).then(function(){
+    var patch={},at='members/'+id+'/';patch[at+'avatar']=index;patch[at+'avatarImage']=image||'';patch[at+'updatedAt']=A.now();
+    if(asOwn&&image)patch['memberOwnAvatars/'+id]=image;
+    return A.DB.update('',patch).then(function(){
       if(A.setMemberAv)A.setMemberAv(id,{avatar:index,avatarImage:image||''});
       return sync().catch(sync).then(function(){return true;},function(){return false;});
     });
   }
   // done(index,image)＝存好後更新畫面；allowed()＝目前仍是管理者、還在同一頁
   function memberAvatarDialog(host,id,member,allowed,done) {
-    var name=member.name||'這位會員',ownSrc=ownPhotoFor({uid:id}),ownUrl='',image=member.avatarImage||'',saving=false,job=0;
+    var name=member.name||'這位會員',ownUrl='',image=member.avatarImage||'',saving=false,job=0,uploaded=false,touched=false;
+    function asOwner(){return !!(verified&&verified.roleOwner);}
     var base=Number(member.avatar);base=Number.isInteger(base)&&base>=0&&base<avatars.length?base:0;var index=base;
     var dialog=document.createElement('dialog');
     dialog.className='profile-dialog member-avatar-dialog';dialog.setAttribute('aria-labelledby','memberAvatarTitle');
     dialog.innerHTML='<button type="button" class="profile-close" data-ma-close aria-label="關閉">×</button><form class="member-editor" novalidate><h2 id="memberAvatarTitle">更換「'+esc(name)+'」的頭貼</h2><div class="profile-body">'+
       '<div class="profile-draft" data-ma-draft>'+avatar(member,'member-avatar-large')+'</div>'+
-      '<label class="member-upload-label" for="memberAvatarUpload">上傳照片</label><input id="memberAvatarUpload" type="file" accept="image/*" data-avatar-upload><p class="member-muted" data-avatar-status role="status">選擇後先預覽，按儲存才會更換</p>'+
-      '<fieldset class="member-avatars"><legend>或選內建頭貼</legend>'+avatarChoices(member,ownSrc,name+'的專屬頭貼')+'</fieldset></div>'+
+      '<label class="member-upload-label" for="memberAvatarUpload">'+(asOwner()?'上傳專屬頭貼':'上傳照片')+'</label><input id="memberAvatarUpload" type="file" accept="image/*" data-avatar-upload><p class="member-muted" data-avatar-status role="status">'+(asOwner()?'儲存後會放進「'+esc(name)+'」的頭貼選單最後一格，只有本人能選用':'選擇後先預覽，按儲存才會更換')+'</p>'+
+      '<fieldset class="member-avatars"><legend>或選內建頭貼</legend>'+avatarChoices(member,name+'的專屬頭貼')+'</fieldset></div>'+
       '<div class="profile-foot"><p class="member-status" data-ma-error role="alert" hidden></p><button class="btn primary" type="submit" disabled>儲存頭貼</button></div></form>';
     host.appendChild(dialog);
     var form=dialog.querySelector('form'),upload=dialog.querySelector('[data-avatar-upload]'),status=dialog.querySelector('[data-avatar-status]'),submit=dialog.querySelector('button[type="submit"]'),err=dialog.querySelector('[data-ma-error]');
@@ -400,33 +419,32 @@
     dialog.addEventListener('cancel',function(e){if(e.target===dialog&&saving)e.preventDefault();});
     dialog.addEventListener('click',function(e){if(e.target!==dialog)return;var r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();});
     dialog.addEventListener('close',function(){job++;dialog.remove();});
-    if(ownSrc)ownAvatarData({uid:id}).then(function(url){ownUrl=url;if(image===url&&!radios.some(function(r){return r.checked;}))radios[radios.length-1].checked=true;}).catch(function(){});
+    showOwnChoice(dialog,{uid:id},member.avatarImage,function(){return touched;}).then(function(url){ownUrl=url;});
     upload.addEventListener('change',function(){
       var file=upload.files&&upload.files[0];if(!file)return;
-      var mine=++job;submit.disabled=true;showError('');status.textContent='正在壓縮照片…';
+      var mine=++job;touched=true;submit.disabled=true;showError('');status.textContent='正在壓縮照片…';
       compressAvatar(file).then(function(data){
         if(!dialog.open||mine!==job)return;
-        image=data;index=base;radios.forEach(function(r){r.checked=false;});
-        preview('預覽完成（約 '+Math.ceil(data.length*.75/1024)+' KB），請按儲存頭貼');
+        image=data;index=base;uploaded=true;radios.forEach(function(r){r.checked=false;});
+        preview(asOwner()?'預覽完成，按儲存後'+(ownUrl?'會取代「'+name+'」原本的專屬頭貼':'就是「'+name+'」的專屬頭貼'):'預覽完成（約 '+Math.ceil(data.length*.75/1024)+' KB），請按儲存頭貼');
       }).catch(function(e){
         if(!dialog.open||mine!==job)return;
         // 這張不能用：退回原本的頭貼，避免按儲存時存到別的東西
-        upload.value='';image=member.avatarImage||'';index=base;radios.forEach(function(r){r.checked=r.defaultChecked;});
+        upload.value='';uploaded=false;image=member.avatarImage||'';index=base;radios.forEach(function(r){r.checked=r.defaultChecked;});
         preview(e.message);submit.disabled=true;
       });
     });
     radios.forEach(function(radio){radio.addEventListener('change',function(){
       if(!radio.checked)return;
-      var mine=++job;upload.value='';showError('');
+      job++;touched=true;uploaded=false;upload.value='';showError('');
       if(radio.value!=='own'){index=Number(radio.value);image='';preview('已選內建頭貼，按儲存才會更換');return;}
-      submit.disabled=true;status.textContent='正在載入專屬頭貼…';
-      ownAvatarData({uid:id}).then(function(url){if(!dialog.open||mine!==job)return;ownUrl=url;index=base;image=url;preview('已選專屬頭貼，按儲存才會更換');}).catch(function(){if(dialog.open&&mine===job)status.textContent='專屬頭貼載入失敗，請重新整理再試';});
+      index=base;image=ownUrl;preview('已選專屬頭貼，按儲存才會更換');
     });});
     form.onsubmit=function(e){
       e.preventDefault();if(saving||submit.disabled)return;
       if(!allowed()){showError('你的管理權限已變更，請重新整理後再試。');return;}
       saving=true;submit.disabled=true;upload.disabled=true;radios.forEach(function(r){r.disabled=true;});showError('');submit.textContent='儲存中…';
-      saveMemberAvatar(id,index,image).then(function(synced){
+      saveMemberAvatar(id,index,image,uploaded&&asOwner()).then(function(synced){
         saving=false;dialog.close();
         A.toast(synced?'已更換「'+name+'」的頭貼':'已更換「'+name+'」的頭貼，其他人的畫面可能晚一點才更新');
         done(index,image);
@@ -439,7 +457,7 @@
     return dialog;
   }
   function profileView(root) {
-    var u = verified, firstSetup = !!u.needsProfile, avatarImage=u.avatarImage||'', imageBusy=false,imageJob=0,savingProfile=false,ownSrc=ownPhotoFor(u),ownUrl='',avatarTouched=false;
+    var u = verified, firstSetup = !!u.needsProfile, avatarImage=u.avatarImage||'', imageBusy=false,imageJob=0,savingProfile=false,ownUrl='',avatarTouched=false;
     root.innerHTML = shell('我的帳號',
       '<div class="member-dashboard"><section class="member-profile">'+
       '<button type="button" class="member-avatar-edit" data-edit-avatar aria-label="修改自己的頭貼"><span data-profile-avatar>'+avatar(u, 'member-avatar-large')+'</span><span class="member-avatar-edit-caption">更換頭貼 ✎</span></button><hr class="member-sep" aria-hidden="true">'+
@@ -450,7 +468,7 @@
       '<div class="actions"><button class="btn" type="button" data-logout>登出</button></div></section>'+
       '<dialog class="profile-dialog" aria-labelledby="profileTitle"><button type="button" class="profile-close" data-profile-close aria-label="關閉">×</button><form class="member-editor" data-profile id="profileEdit" novalidate><h2 id="profileTitle">'+(firstSetup?'歡迎！先完成你的資料':'修改頭貼與姓名')+'</h2>'+(firstSetup?'<p class="member-muted profile-first-lead">填好姓名和部門就可以開始點餐</p>':'')+'<div class="profile-body" data-profile-body><div class="profile-draft" data-draft-avatar>'+avatar(u,'member-avatar-large')+'</div>'+
       '<label class="member-upload-label" for="avatarUpload">上傳自己的頭貼</label><input id="avatarUpload" type="file" accept="image/*" data-avatar-upload><p class="member-muted" data-avatar-status>選擇照片後先預覽，儲存才會更換</p>'+ '<fieldset class="member-avatars" data-avatar-choices><legend>或選內建頭貼</legend>'+
-      avatarChoices(u,ownSrc,'我的專屬頭貼')+
+      avatarChoices(u,'我的專屬頭貼')+
       '</fieldset><label>顯示姓名'+(firstSetup?'<em class="req-tag">必填</em>':'')+'<input name="displayName" required maxlength="30" autocomplete="name" value="'+A.esc(u.name,true)+'"></label>'+
       '<label>部門'+(firstSetup?'<em class="req-tag">必填</em>':'')+departmentInput(u.department)+'</label>'+
       '<p class="member-muted member-unsaved" data-unsaved hidden>上方為預覽，尚未儲存</p></div>'+
@@ -495,7 +513,7 @@
     root.querySelector('[data-edit-name]').onclick=function(){openProfile(true);};
     if(firstSetup)openProfile(true);
     // 專屬頭貼：目前存的就是這張時，選單預設勾它（不是勾內建編號）
-    if(ownSrc)ownAvatarData(u).then(function(url){ownUrl=url;if(!form.isConnected||u.avatarImage!==url)return;form.querySelectorAll('input[name="avatar"]').forEach(function(r){r.defaultChecked=r.value==='own';if(!avatarTouched)r.checked=r.defaultChecked;});}).catch(function(){});
+    showOwnChoice(form,u,u.avatarImage,function(){return avatarTouched;}).then(function(url){ownUrl=url;});
     function previewChanges(){
       var selected=form.querySelector('input[name="avatar"]:checked');
       var index=selected&&selected.value!=='own' ? Number(selected.value) : 0;
@@ -518,12 +536,7 @@
     });
     form.querySelectorAll('input[name="avatar"]').forEach(function(radio){
       radio.addEventListener('change',function(){if(!radio.checked)return;avatarTouched=true;var status=form.querySelector('[data-avatar-status]');form.querySelector('[data-avatar-upload]').value='';
-        if(radio.value==='own'){
-          if(ownUrl){avatarImage=ownUrl;status.textContent='已選專屬頭貼，按儲存才會更換';previewChanges();return;}
-          avatarImage='';status.textContent='正在載入專屬頭貼…';
-          ownAvatarData(u).then(function(url){ownUrl=url;if(!form.isConnected||!radio.checked)return;avatarImage=url;status.textContent='已選專屬頭貼，按儲存才會更換';previewChanges();}).catch(function(){if(form.isConnected&&radio.checked)status.textContent='專屬頭貼載入失敗，請重新整理再試';});
-          return;
-        }
+        if(radio.value==='own'){avatarImage=ownUrl;status.textContent='已選專屬頭貼，按儲存才會更換';previewChanges();return;}
         avatarImage='';status.textContent='已選內建頭貼，儲存後移除舊照片';previewChanges();});
     });
     form.elements.displayName.addEventListener('input',function(){profileClear(form.elements.displayName);previewChanges();});

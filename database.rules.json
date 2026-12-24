@@ -253,6 +253,13 @@
         }
       }
     },
+    "memberOwnAvatars": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('administration').child('ownerUid').val() === auth.uid || root.child('roles').child(auth.uid).val() === 'admin')",
+        ".write": "auth != null && newData.exists() && root.child('administration').child('ownerUid').val() === auth.uid && root.child('members').child($uid).exists()",
+        ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40000 && newData.val().matches(/^data:image\\/(webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/)"
+      }
+    },
     "payInfo": {
       "$uid": {
         ".read": "auth != null && root.child('members').child(auth.uid).exists()",
