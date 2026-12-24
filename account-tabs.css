@@ -130,3 +130,15 @@
 .member-page .account-tab-panels .role-row .pass-role-ctl{grid-column:4;width:100%}
 .member-page .role-row>.member-remove{grid-column:5;grid-row:1/3;height:40px;margin-right:-6px}
 }
+
+/* 2026-12-24 會員管理：頭貼變成按鈕（右下角小鉛筆），點了幫會員更換頭貼 */
+.member-page .role-row .member-avatar-change{position:relative;box-sizing:border-box;display:block;width:32px;height:32px;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:10px;background:transparent;cursor:pointer}
+.member-page .role-row .member-avatar-change>.member-avatar{width:32px;height:32px;font-size:22px}
+.member-page .role-row .member-avatar-pen{position:absolute;right:-5px;bottom:-5px;display:flex;align-items:center;justify-content:center;width:16px;height:16px;border:1px solid #dedede;border-radius:50%;background:#fff;color:#4b4b4b}
+.member-page .role-row .member-avatar-change:hover .member-avatar-pen{border-color:var(--accent);color:var(--accent)}
+.member-page .role-row .member-avatar-change:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.member-page .role-row.is-shut .member-avatar-change>.member-avatar{filter:grayscale(1);opacity:.5}
+.member-avatar-dialog .profile-draft{padding-top:4px}
+@media(max-width:768px){.member-page .role-row>.member-avatar-change{grid-column:2;grid-row:1/3;align-self:center}
+/* 手指好按：實際可點範圍往外多 6px，看起來大小不變 */
+.member-page .role-row .member-avatar-change::after{content:'';position:absolute;inset:-6px -4px}}

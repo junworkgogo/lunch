@@ -516,7 +516,7 @@ a{color:#394150}
 <link rel="stylesheet" href="hours-editor.css?v=20261123hours1">
 <link rel="stylesheet" href="toppings.css?v=20261123tp1">
 <link rel="stylesheet" href="drink-options.css?v=20261124five1">
-<link rel="stylesheet" href="account-tabs.css?v=20261214dept1">
+<link rel="stylesheet" href="account-tabs.css?v=20261224avatar1">
 <link rel="stylesheet" href="happy-rain.css?v=20261119faces1">
 <link rel="stylesheet" href="refined.css?v=20261209transfer">
 <link rel="stylesheet" href="members-orders-tabs.css?v=20261126orders3">
@@ -1140,6 +1140,8 @@ function avatar(name){
 // 2026-11-18 會員頭貼共用（收錢表格、首頁團購卡）：先讀 memberAvatars/<uid>（登入者可讀），管理員或本人再退回 members/<uid>，都沒有就用名字第一個字。
 var MAV={};
 function memberAvHtml(id,name){var v=id&&MAV[id],LM=window.LunchMembers;if(LM&&LM.avatarHtml){if(v&&typeof v==='object')return LM.avatarHtml(Object.assign({name:name},v),'mav');if(/^(江|毛子|哥|eason(?:\s+liu)?|eason\s*[（(]哥[）)])$/i.test(String(name||'').trim()))return LM.avatarHtml({name:name},'mav');}return avatar(name);}
+// 2026-12-24 會員管理換完頭貼：直接換掉記住的那張，同一次開站的其他畫面不用重新整理
+function setMemberAv(id,v){if(id&&v)MAV[id]={avatar:v.avatar,avatarImage:v.avatarImage||''};}
 function memberAvSlot(id,name,cls){if(id)loadMemberAv(id);return '<span class="'+(cls||'mav-slot')+'" data-av-uid="'+esc(id||'')+'" data-av-name="'+esc(name||'')+'">'+memberAvHtml(id,name)+'</span>';}
 function loadMemberAv(id){
   if(!id||MAV[id]!==undefined)return;MAV[id]=0;
@@ -3452,7 +3454,7 @@ function route(){
   }catch(e){app.innerHTML='<div class="page">'+emptyBox('頁面暫時無法開啟，請重新整理。','<br><a class="btn primary" href="#/">回首頁</a>')+'</div>';}
 }
 window.LunchShopContact.bindActions(app,copyText,toast);
-window.LunchApp={isDrinkShop:isDrinkShop,ensureDrinkGroups:ensureDrinkGroups,homeHero:homeHero,homeTabs:homeTabs,arr:arr,optionGroupKey:optionGroupKey,lineUnit:lineUnit,lineOpts:lineOpts,isSoldOut:isSoldOut,money:money,ask:ask,keepSharedLines:keepSharedLines,memberAvSlot:memberAvSlot,collectionReceiver:collectionReceiver,isCollectionPayer:isCollectionPayer,receivedAmount:receivedAmount,payState:payState,mergeOrdersInto:mergeOrdersInto,firebaseConfig:FIREBASE_CONFIG,initFirebase:FbDB.init,firebaseReady:FbDB.init,setRouteGuard:function(fn){routeGuard=fn;},DB:DB,LS:LS,K:K,parseMenu:parseMenu,parseGroup:parseGroup,normLine:normLine,BULLET:BULLET,fieldErr:fieldErr,clearFieldErr:clearFieldErr,exampleMenu:EXAMPLE_MENU,menuOf:menuOf,settlement:settlement,orderTotal:orderTotal,lineTotal:lineTotal,lineLabel:lineLabel,lineHtml:lineHtml,liveOrders:liveOrders,peopleCount:peopleCount,groupClosed:groupClosed,now:now,esc:esc,toast:toast,dismissInfoToast:dismissInfoToast,fail:fail,shareUrl:shareUrl,parseHash:parseHash,getUser:function(){return currentUser;},setUser:function(user){currentUser=user||null;window.dispatchEvent(new CustomEvent('lunch:userchange',{detail:currentUser}));route();},registerRoute:function(name,handler){extraRoutes[name]=handler;},route:route};
+window.LunchApp={isDrinkShop:isDrinkShop,ensureDrinkGroups:ensureDrinkGroups,homeHero:homeHero,homeTabs:homeTabs,arr:arr,optionGroupKey:optionGroupKey,lineUnit:lineUnit,lineOpts:lineOpts,isSoldOut:isSoldOut,money:money,ask:ask,keepSharedLines:keepSharedLines,memberAvSlot:memberAvSlot,setMemberAv:setMemberAv,collectionReceiver:collectionReceiver,isCollectionPayer:isCollectionPayer,receivedAmount:receivedAmount,payState:payState,mergeOrdersInto:mergeOrdersInto,firebaseConfig:FIREBASE_CONFIG,initFirebase:FbDB.init,firebaseReady:FbDB.init,setRouteGuard:function(fn){routeGuard=fn;},DB:DB,LS:LS,K:K,parseMenu:parseMenu,parseGroup:parseGroup,normLine:normLine,BULLET:BULLET,fieldErr:fieldErr,clearFieldErr:clearFieldErr,exampleMenu:EXAMPLE_MENU,menuOf:menuOf,settlement:settlement,orderTotal:orderTotal,lineTotal:lineTotal,lineLabel:lineLabel,lineHtml:lineHtml,liveOrders:liveOrders,peopleCount:peopleCount,groupClosed:groupClosed,now:now,esc:esc,toast:toast,dismissInfoToast:dismissInfoToast,fail:fail,shareUrl:shareUrl,parseHash:parseHash,getUser:function(){return currentUser;},setUser:function(user){currentUser=user||null;window.dispatchEvent(new CustomEvent('lunch:userchange',{detail:currentUser}));route();},registerRoute:function(name,handler){extraRoutes[name]=handler;},route:route};
 window.addEventListener('hashchange',route);
 window.__lunch={parseMenu:parseMenu,menuOf:menuOf,legacyMenuText:legacyMenuText,demo23Text:demo23Text,DEMO_MENU:DEMO_MENU,DEMO_TEA_TEXT:DEMO_TEA_TEXT};
 if(!FIREBASE_CONFIG)ensureSeed();
@@ -3477,7 +3479,7 @@ if(!window.LUNCH_DEFER_BOOT&&parseHash().parts[0]!=='my-groups')route();
 <script src="my-groups.js?v=20261125card1"></script>
 <script src="kaomoji.js?v=20261128noperiod1"></script>
 <script src="pwa.js?v=20261202probe1"></script>
-<script src="members.js?v=20261214dept1"></script>
+<script src="members.js?v=20261224avatar1"></script>
 <script src="mobile-nav.js?v=20261124mygroups1"></script>
 <script src="ui-proportions.js?v=20261204fix2"></script>
 </body>
