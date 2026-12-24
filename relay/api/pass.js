@@ -154,7 +154,7 @@ async function refreshRoster(sa, uid) {
 
 // ---- 刪除會員（2026-12-14 使用者：會員管理加刪除鈕） ----
 // 一次清掉這個人的資料；舊訂單、開過的團與索引保留。memberBlocks 留 true：他之後再登入也不會自動恢復開團、訂餐資格。
-const REMOVE_NODES = ['members', 'memberDirectory', 'memberAvatars', 'roles', 'payInfo', 'passwordAuth', 'passwordRoster'];
+const REMOVE_NODES = ['members', 'memberDirectory', 'memberAvatars', 'memberOwnAvatars', 'roles', 'payInfo', 'passwordAuth', 'passwordRoster'];
 const KEY_RE = /^[^.#$\[\]\/\x00-\x1f\x7f]{1,700}$/;
 async function nameClaim(sa, uid, member) {
   const d = member && member.departmentKey, n = member && member.nameKey;
